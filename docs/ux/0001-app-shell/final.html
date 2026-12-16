@@ -77,10 +77,20 @@ table.steps td{padding:6px 8px;border-top:1px solid var(--line)}
 .content.page{grid-template-columns:minmax(0,1fr)}
 #stage{padding:28px 12px 16px}
 @media (max-width:1000px){.content{grid-template-columns:1fr}}
+
+.pending{display:none;align-items:center;gap:12px;padding:8px 24px;background:color-mix(in srgb,var(--accent) 16%,var(--surface));border-bottom:1px solid var(--accent);position:sticky;top:0;z-index:3}
+.pending.on{display:flex}
+.pending .msg{margin-right:auto;font-weight:600}.pending .msg span{font-weight:400;color:var(--muted)}
+.nav .pend{margin-left:auto;width:9px;height:9px;border-radius:50%;background:var(--accent);display:none}
+.nav.dirty .pend{display:block}
+.nav[aria-current=page] .pend{background:var(--on-accent)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.toast{position:fixed;right:24px;bottom:24px;background:var(--surface);border:1px solid var(--ok);color:var(--text);padding:10px 16px;border-radius:10px;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
 </style></head><body>
-<div class="app"><aside class="side"><div class="brand">B75 Configurator<small>Unofficial · offline</small></div><nav aria-label="Sections"><button class="nav" type="button" data-view="keys"><span class="ic" aria-hidden="true">⌨</span>Keys</button><button class="nav" type="button" data-view="fn"><span class="ic" aria-hidden="true">⇪</span>Fn layer</button><button class="nav" type="button" data-view="light"><span class="ic" aria-hidden="true">✦</span>Lighting</button><button class="nav" type="button" data-view="paint"><span class="ic" aria-hidden="true">▦</span>Per-key RGB</button><button class="nav" type="button" data-view="macros"><span class="ic" aria-hidden="true">⏺</span>Macros</button><button class="nav" type="button" data-view="settings"><span class="ic" aria-hidden="true">⚙</span>Settings</button></nav><div class="side-foot">Changes are written to the keyboard only when you press Apply.</div></aside>
+<div class="app"><aside class="side"><div class="brand">B75 Configurator<small>Unofficial · offline</small></div><nav aria-label="Sections"><button class="nav" type="button" data-view="keys"><span class="ic" aria-hidden="true">⌨</span>Keys<span class="pend" aria-hidden="true"></span><span class="sr pend-sr"></span></button><button class="nav" type="button" data-view="fn"><span class="ic" aria-hidden="true">⇪</span>Fn layer<span class="pend" aria-hidden="true"></span><span class="sr pend-sr"></span></button><button class="nav" type="button" data-view="light"><span class="ic" aria-hidden="true">✦</span>Lighting<span class="pend" aria-hidden="true"></span><span class="sr pend-sr"></span></button><button class="nav" type="button" data-view="paint"><span class="ic" aria-hidden="true">▦</span>Per-key RGB<span class="pend" aria-hidden="true"></span><span class="sr pend-sr"></span></button><button class="nav" type="button" data-view="macros"><span class="ic" aria-hidden="true">⏺</span>Macros<span class="pend" aria-hidden="true"></span><span class="sr pend-sr"></span></button><button class="nav" type="button" data-view="settings"><span class="ic" aria-hidden="true">⚙</span>Settings<span class="pend" aria-hidden="true"></span><span class="sr pend-sr"></span></button></nav><div class="side-foot">Changes are written to the keyboard only when you press Apply.</div></aside>
 <div class="main"><header class="top"><h1 id="title"></h1><label class="field inline" style="color:var(--text)"><span class="muted">Profile</span><select aria-label="Profile"><option>Profile 1</option><option>Profile 2</option><option>Profile 3</option></select></label><span class="chip"><i class="dot"></i>B75 Pro · USB · ID1882_V103</span><button class="btn theme-toggle" type="button"></button></header>
-<main class="content" id="content"><section id="stage" class="card" aria-label="Keyboard"><div class="kbd-wrap"><div id="kbd"></div></div><div class="legend"><span><i></i>modified</span><span>╌ system key (locked)</span><span>⌀ strikethrough = disabled</span></div></section>
+<div class="pending" id="pending" role="status" aria-live="polite"><span class="msg" id="pmsg"></span><button class="btn" type="button" id="discard">Discard changes</button><button class="btn primary" type="button" id="applyall">Apply all to keyboard</button></div><main class="content" id="content"><section id="stage" class="card" aria-label="Keyboard"><div class="kbd-wrap"><div id="kbd"></div></div><div class="legend"><span><i></i>modified</span><span>╌ system key (locked)</span><span>⌀ strikethrough = disabled</span></div></section>
 <aside id="inspector" class="card" aria-label="Inspector"><div class="pane" data-insp="keys" hidden><h2 style="margin-bottom:12px">Key remapping</h2><div class="stack">
 <div class="selhead"><h3>Selected key</h3><div class="row"><strong style="font-size:22px" data-bind="key">Q</strong><span class="chip">assigned: Q</span></div></div>
 <p class="muted" style="margin:0">Base layer · profile 1.</p>
@@ -126,7 +136,7 @@ table.steps td{padding:6px 8px;border-top:1px solid var(--line)}
 <label class="field">Bluetooth deep sleep<input type="number" value="30" min="1" style="width:100px"></label></div></div>
 <div class="card stack"><h3>Device</h3><div class="row"><span class="chip">B75 Pro</span><span class="chip">Firmware ID1882_V103</span><span class="chip"><i class="dot"></i>USB connected</span></div></div>
 <div class="card stack"><h3>Backup</h3><p class="muted" style="margin:0">Save the whole configuration to a local file, or restore one.</p><div class="row"><button class="btn" type="button">Export…</button><button class="btn" type="button">Import…</button></div></div>
-<div class="row"><button class="btn primary" type="button">Apply to keyboard</button></div></div></div></section></main></div></div>
+<div class="row"><button class="btn primary" type="button">Apply to keyboard</button></div></div></div></section></main></div></div><div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
 const ROWS=[
  [["Esc"],["F1"],["F2"],["F3"],["F4"],["F5"],["F6"],["F7"],["F8"],["F9"],["F10"],["F11"],["F12"],["Del"],["","gap"],["Knob","knob"]],
@@ -202,4 +212,23 @@ function show(v){document.querySelectorAll(".nav").forEach(n=>n.toggleAttribute(
   document.getElementById("kbd").dataset.mode=v;}
 document.querySelectorAll(".nav").forEach(n=>n.addEventListener("click",()=>show(n.dataset.view)));show("keys");kb.select(kb.keys.find(k=>k.dataset.key==="Q"));
 if(TITLES[location.hash.slice(1)])show(location.hash.slice(1));
+
+const dirty={},NAMES={"keys": "Key remapping", "fn": "Fn layer", "light": "Lighting effects", "paint": "Per-key RGB", "macros": "Macros", "settings": "Settings"};const cur=()=>document.querySelector(".nav[aria-current]").dataset.view;
+const toast=document.getElementById("toast");let tt;
+function say(t){toast.textContent=t;toast.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>toast.classList.remove("on"),2200)}
+function refresh(){const ks=Object.keys(dirty).filter(k=>dirty[k]>0),total=ks.reduce((s,k)=>s+dirty[k],0);
+  document.getElementById("pending").classList.toggle("on",total>0);
+  document.getElementById("pmsg").innerHTML="● "+total+" unsaved change"+(total>1?"s":"")+" <span>in "+ks.map(k=>NAMES[k]).join(", ")+" · not written to the keyboard yet</span>";
+  document.querySelectorAll(".nav").forEach(n=>{const d=dirty[n.dataset.view]>0;n.classList.toggle("dirty",d);n.querySelector(".pend-sr").textContent=d?"(unsaved changes)":""})}
+function mark(){const v=cur();dirty[v]=(dirty[v]||0)+1;refresh()}
+function clear(v){if(v)delete dirty[v];else for(const k in dirty)delete dirty[k];refresh()}
+document.addEventListener("input",e=>{if(e.target.closest("[data-insp],[data-page]"))mark()});
+document.addEventListener("click",e=>{const t=e.target;
+  if(t.closest("#applyall")){clear();say("All changes written to the keyboard");return}
+  if(t.closest("#discard")){clear();say("Changes discarded");return}
+  const b=t.closest("button");
+  if(b&&b.closest("[data-insp],[data-page]")&&/Apply to keyboard|Write to keyboard|Save to keyboard/.test(b.textContent)){clear(cur());say("Written to the keyboard");return}
+  if(b&&b.closest("[data-insp],[data-page]")&&/Reset key|Read from keyboard/.test(b.textContent)){clear(cur());return}
+  if(b&&b.closest(".grid-chips,.seg,.swatches")&&!b.hasAttribute("data-tool")&&b.closest("[data-insp],[data-page]"))mark();
+  else if(t.closest(".key")&&document.getElementById("kbd").dataset.mode==="paint"&&["pen","random","eraser"].includes(window.tool||"pen"))mark()});
 </script></body></html>
