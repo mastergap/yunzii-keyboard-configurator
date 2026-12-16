@@ -1,0 +1,3 @@
+# Let the logged-in user talk to the Yunzii B75 Pro over hidraw (no root needed).
+# Scoped to this keyboard only: USB vendor 3151, product 4015 (wired mode).
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3151", ATTRS{idProduct}=="4015", TAG+="uaccess"
