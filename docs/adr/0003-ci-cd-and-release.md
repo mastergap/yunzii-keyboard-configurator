@@ -1,7 +1,7 @@
 # 0003. CI/CD and release pipeline
 
-- **Status:** Proposed
-- **Implementation:** Not started
+- **Status:** Accepted
+- **Implementation:** In progress
 - **Date:** 2026-12-16
 - **Supersedes / Superseded by:** —
 - **UX reference:** —
@@ -64,8 +64,8 @@ needs paid certificates and secrets handling.
 
 ## Implementation plan
 
-- [ ] `ci.yml`: fmt, clippy, test matrix, cargo-deny
-- [ ] Add `cargo` ecosystem to Dependabot
+- [x] `ci.yml`: fmt, clippy, test matrix, cargo-deny
+- [x] Add `cargo` ecosystem to Dependabot
 - [ ] `release.yml`: per-OS artifacts, `SHA256SUMS`, provenance attestation, draft release
 - [ ] Tag protection ruleset for `v*`
 - [ ] README: install + verify instructions (`gh attestation verify`, checksums)
@@ -74,3 +74,5 @@ needs paid certificates and secrets handling.
 ## Changelog
 
 - 2026-12-16 — Proposed
+- 2026-12-17 — Accepted by the maintainer (confirmed in session; status recorded here)
+- 2026-12-17 — `ci.yml` (fmt + cargo-deny on Linux; clippy + test on Linux, macOS, Windows) and Dependabot for cargo added. Third-party actions: only `actions/cache` (first-party, SHA-pinned); `cargo-deny` is installed from its release with a verified checksum

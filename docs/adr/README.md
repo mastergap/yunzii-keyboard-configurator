@@ -10,7 +10,7 @@ Template: [template.md](template.md).
 | ---- | ------------------------------------------------------------- | -------- | -------------- | ------ |
 | 0001 | [Record architecture decisions](0001-record-architecture-decisions.md) | Accepted | Implemented    | —      |
 | 0002 | [Application stack](0002-application-stack.md)                | Accepted | In progress    | —      |
-| 0003 | [CI/CD and release pipeline](0003-ci-cd-and-release.md)       | Proposed | Not started    | —      |
+| 0003 | [CI/CD and release pipeline](0003-ci-cd-and-release.md)       | Accepted | In progress    | —      |
 | 0004 | [Security baseline](0004-security-baseline.md)                | Accepted | In progress    | —      |
 | 0005 | [Protocol discovery and device access](0005-protocol-discovery-and-device-access.md) | Accepted | Not started | —      |
 | 0006 | [App shell and navigation](0006-app-shell-and-navigation.md) | Accepted | In progress | [UX 0001](../ux/0001-app-shell/README.md) |
