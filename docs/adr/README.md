@@ -1,0 +1,31 @@
+# Architecture Decision Records
+
+We write an ADR **before** writing code for any significant decision, and we track its
+implementation progress here. Process: [../process/workflow.md](../process/workflow.md).
+Template: [template.md](template.md).
+
+## Index
+
+| #    | Title                                                         | Status   | Implementation | UX ref |
+| ---- | ------------------------------------------------------------- | -------- | -------------- | ------ |
+| 0001 | [Record architecture decisions](0001-record-architecture-decisions.md) | Accepted | Implemented    | —      |
+| 0002 | [Application stack](0002-application-stack.md)                | Proposed | Not started    | —      |
+| 0003 | [CI/CD and release pipeline](0003-ci-cd-and-release.md)       | Proposed | Not started    | —      |
+| 0004 | [Security baseline](0004-security-baseline.md)                | Accepted | In progress    | —      |
+
+## Legend
+
+**Status** (the decision):
+
+- `Proposed`: drafted, waiting for the maintainer's review. No code yet.
+- `Accepted`: approved; implementation may start.
+- `Rejected`: considered and declined (kept for the record).
+- `Deprecated`: no longer relevant.
+- `Superseded by NNNN`: replaced by a newer ADR.
+
+**Implementation** (progress, meaningful once Accepted):
+
+- `Not started` → `In progress` (some checklist items done) → `Implemented` (all done).
+
+The ADR file is the source of truth; this table must match it. Only the maintainer moves an ADR
+to `Accepted` or `Rejected`.

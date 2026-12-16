@@ -1,0 +1,30 @@
+# UX proposals
+
+Any change that adds or reshapes UI starts here, **before** its ADR is written or adjusted and
+before any code. Process: [../process/workflow.md](../process/workflow.md).
+
+## Process
+
+1. `/ux-proposal <topic>` creates `NNNN-<topic>/` with 2–3 alternative HTML mockups and a
+   `README.md` comparing them. Status: `Open`.
+2. The maintainer opens the files in a browser, compares, and picks an option (or asks for a mix).
+3. `/ux-decide NNNN <choice>` records the decision (status `Decided`) and creates or adjusts the
+   ADR that implements it.
+4. The ADR is reviewed and accepted, then implemented with `/implement-adr`.
+
+Statuses: `Open` (options under review), `Decided` (option chosen, ADR linked), `Superseded by NNNN`.
+
+## Rules for mockups
+
+- One self-contained `.html` file per option: inline CSS/JS, **no CDNs, web fonts, external images
+  or network requests**. It opens offline by double-click.
+- Mock data only; mockups never talk to a real device.
+- Realistic for the native toolkit chosen in ADR-0002 (iced): no browser-only effects.
+- Light and dark themes, keyboard navigation with visible focus, WCAG AA contrast.
+- Original, modern design. Never copy the vendor app's look, icons or assets.
+
+## Index
+
+| #  | Topic | Status | Decision | ADR |
+| -- | ----- | ------ | -------- | --- |
+| —  | (none yet; first candidates: app shell & navigation, key remap view, lighting view) | | | |

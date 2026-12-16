@@ -1,0 +1,24 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Editors / OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+.DS_Store
+Thumbs.db
+
+# Secrets (never commit)
+.env
+.env.*
+*.pem
+*.key
+*.p12
+
+# Claude Code personal settings
+.claude/settings.local.json
+
+# Local captures that may contain personal data
+docs/research/protocol/raw/
