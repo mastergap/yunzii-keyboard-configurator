@@ -1,0 +1,116 @@
+# 0005. Protocol discovery and device access
+
+- **Status:** Proposed
+- **Implementation:** Not started
+- **Date:** 2026-12-16
+- **Supersedes / Superseded by:** —
+- **UX reference:** — (no UI; protocol layer only)
+
+## Context
+
+Every feature in the [feature inventory](../research/web-configurator-features.md) depends on the
+keyboard's USB HID protocol, and none of it is documented (`Protocol: No` everywhere). The vendor
+web configurator (WebHID) is the only known client. The device reports firmware `ID1882_V103`.
+
+We need a way to learn the protocol that is legal-minded (interoperability with hardware the user
+owns), does not copy vendor code, and cannot brick a keyboard. We also need to fix how the
+`device` crate reaches the hardware, so protocol code stays testable without it
+(ADR-0002: `hidapi` behind a transport trait).
+
+## Decision drivers
+
+- **Never brick a keyboard**: no guessed writes, no firmware or bootloader traffic (ADR-0004).
+- No vendor code, assets or scripts copied or redistributed.
+- Reproducible: every command we implement is backed by a recorded capture and a byte fixture.
+- Works without hardware in CI (mock transport, fixtures).
+- Cross-platform HID access, with Linux udev handled explicitly.
+
+## Considered options
+
+### Option A: Passive capture of the vendor app's traffic, then a documented protocol (recommended)
+
+Run the vendor configurator on the maintainer's own keyboard while recording USB/HID traffic
+(Linux `usbmon` + Wireshark, or the browser's WebHID devtools log). Decode the observed reports
+by hand, record them in `docs/research/protocol/` with the user action that caused them, and turn
+them into byte fixtures. Write the spec in our own words.
+**Pros:** only known-good commands; the capture is the evidence; no vendor code involved.
+**Cons:** slow; covers only what we exercise; needs one capture per feature.
+
+### Option B: Read the vendor's web app source to learn the protocol
+
+**Pros:** fast and complete. **Cons:** copies knowledge of vendor code that is not ours to
+reuse, risks licence and clean-room problems, and bundles may be minified or change at any time.
+
+### Option C: Active probing (send candidate commands and watch the reply)
+
+**Pros:** can find undocumented features. **Cons:** unknown commands may erase config, flip the
+device into a bootloader or brick it. Contradicts ADR-0004.
+
+### Option D: Assume the firmware is QMK/VIA-compatible and use its public protocol
+
+The vendor host is `app.qmk.top`, which hints at a QMK-derived firmware. **Pros:** public,
+documented protocol; many tools. **Cons:** an unverified assumption; vendor firmwares often use
+custom commands. Worth a **read-only** check (see decision), not a plan.
+
+## Decision
+
+Option A, with a read-only check of Option D first.
+
+**Discovery rules**
+
+1. Capture only on the maintainer's own keyboard, using the vendor app unmodified.
+2. Do not capture, document or replay firmware-update, bootloader or factory-reset traffic.
+   Those stay out of scope until a dedicated ADR (ADR-0004).
+3. Captures live in `docs/research/protocol/captures/` as text (hex dump + the action performed +
+   firmware version); the decoded spec in `docs/research/protocol/*.md`. No vendor scripts,
+   binaries or assets are stored.
+4. Before replaying anything, check whether standard QMK/VIA read-only queries answer
+   (protocol version, device identification). Only read commands, only if the capture shows the
+   vendor app uses the same framing.
+5. A command enters the code only when it has: a capture, a decoded description, and a byte
+   fixture. Writes additionally require read-before-write and verify-after-write, and are tested
+   first by replaying captures against a mock.
+
+**Device access**
+
+6. `device` defines a `Transport` trait (open, read/write one report, with timeouts and a maximum
+   report length). Implementations: `HidApiTransport` (`hidapi`) and `MockTransport` (scripted
+   fixtures). Protocol code depends only on the trait.
+7. Report parsing is total: every length and field is bounds-checked, errors are typed, and
+   parsers are fuzz/property-tested (satisfies ADR-0004 item "HID report validation").
+8. Enumeration filters on the B75 Pro's vendor/product ID and usage page, recorded from the
+   capture. The Linux udev rule is scoped to those IDs.
+
+## Consequences
+
+- Positive: evidence-backed protocol, no bricking risk from guesses, fully testable offline.
+- Negative / trade-offs: slow, feature by feature; the maintainer must run the captures; only
+  firmware seen is `ID1882_V103`, so other versions are unsupported until captured.
+- Follow-up decisions needed: device quirks across firmware versions; 2.4G dongle and Bluetooth
+  (USB only first); a separate ADR for firmware update or factory reset if ever wanted.
+
+## Security considerations
+
+- Device replies are untrusted: strict bounds and length checks, no allocation from
+  device-supplied sizes without a cap, no `unsafe` (ADR-0002/0004).
+- Capture files may contain device serials or typed text (key presses). Review and scrub before
+  committing; never commit captures taken while typing real passwords.
+- Writes are limited to what the user asked for, with read-before-write and verify-after-write.
+- The QMK/VIA read-only check must use only known read opcodes; no probing of other opcodes.
+
+## Implementation plan
+
+- [ ] `docs/research/protocol/` skeleton: capture procedure (usbmon + Wireshark), scrubbing
+      checklist, spec template
+- [ ] Maintainer captures: device enumeration and descriptors (vendor/product ID, usage page,
+      report sizes), read-only
+- [ ] `Transport` trait, `MockTransport`, bounds-checked report types in `crates/device`
+- [ ] `HidApiTransport` + B75 Pro enumeration (read-only)
+- [ ] Captures and decoded spec for: read configuration, firmware version
+- [ ] Linux udev rule scoped to the keyboard's IDs, plus docs
+- [ ] One PR per further feature (keymap, lighting, settings, macros), each with captures and
+      fixtures
+
+## Changelog
+
+- 2026-12-16 — Proposed
