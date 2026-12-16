@@ -9,7 +9,7 @@ Template: [template.md](template.md).
 | #    | Title                                                         | Status   | Implementation | UX ref |
 | ---- | ------------------------------------------------------------- | -------- | -------------- | ------ |
 | 0001 | [Record architecture decisions](0001-record-architecture-decisions.md) | Accepted | Implemented    | —      |
-| 0002 | [Application stack](0002-application-stack.md)                | Accepted | In progress    | —      |
+| 0002 | [Application stack](0002-application-stack.md)                | Accepted | Implemented    | —      |
 | 0003 | [CI/CD and release pipeline](0003-ci-cd-and-release.md)       | Proposed | Not started    | —      |
 | 0004 | [Security baseline](0004-security-baseline.md)                | Accepted | In progress    | —      |
 | 0005 | [Protocol discovery and device access](0005-protocol-discovery-and-device-access.md) | Accepted | Not started | —      |

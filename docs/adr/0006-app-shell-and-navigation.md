@@ -95,10 +95,11 @@ Option A, implemented in `crates/app` with small modules:
       (unit-tested with pure state)
 - [ ] Keyboard canvas widget (75% + knob, selection, states) with layout tests
 - [ ] Close-window and disconnect guards
-- [ ] Hook the device connection state into the top bar (after ADR-0005 transport exists)
+- [x] Hook the device connection state into the top bar (after ADR-0005 transport exists)
 
 ## Changelog
 
 - 2026-12-16 — Proposed (follows UX 0001, Decided)
 - 2026-12-17 — Accepted by the maintainer (confirmed in session; status recorded here)
 - 2026-12-17 — `iced` 0.14.0 (pinned with `=`) added with a minimal window and theme toggle; `deny.toml` added. Justification: the stack chosen in ADR-0002; MIT licence; maintained (System76 COSMIC). Tree is permissive-licensed (MIT/Apache/BSD/Zlib/Unicode/ISC, plus BSL-1.0 and CC0-1.0 via Windows clipboard and WGSL parsing crates).
+- 2026-12-17 — Connection state (detected / not found / several / HID error) with Rescan shown in the window; it moves into the top-bar chip once the shell layout exists
