@@ -1,6 +1,6 @@
 # 0005. Protocol discovery and device access
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Implementation:** Not started
 - **Date:** 2026-12-16
 - **Supersedes / Superseded by:** —
@@ -114,3 +114,4 @@ Option A, with a read-only check of Option D first.
 ## Changelog
 
 - 2026-12-16 — Proposed
+- 2026-12-17 — Accepted by the maintainer (confirmed in session; status recorded here)

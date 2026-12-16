@@ -1,7 +1,7 @@
 # 0006. App shell and navigation
 
-- **Status:** Proposed
-- **Implementation:** Not started
+- **Status:** Accepted
+- **Implementation:** In progress
 - **Date:** 2026-12-16
 - **Supersedes / Superseded by:** —
 - **UX reference:** [UX 0001: App shell and navigation](../ux/0001-app-shell/README.md) (Decided;
@@ -85,7 +85,7 @@ Option A, implemented in `crates/app` with small modules:
 
 ## Implementation plan
 
-- [ ] Add `iced` (pinned) to `crates/app` with a justification of maintenance, MIT licence and
+- [x] Add `iced` (pinned) to `crates/app` with a justification of maintenance, MIT licence and
       footprint, and a `cargo-deny` allow-list update
 - [ ] Theme module (light/dark palettes, OS theme detection, manual toggle) with tests for
       palette contrast (WCAG AA) on the key text/background pairs
@@ -100,3 +100,5 @@ Option A, implemented in `crates/app` with small modules:
 ## Changelog
 
 - 2026-12-16 — Proposed (follows UX 0001, Decided)
+- 2026-12-17 — Accepted by the maintainer (confirmed in session; status recorded here)
+- 2026-12-17 — `iced` 0.14.0 (pinned with `=`) added with a minimal window and theme toggle; `deny.toml` added. Justification: the stack chosen in ADR-0002; MIT licence; maintained (System76 COSMIC). Tree is permissive-licensed (MIT/Apache/BSD/Zlib/Unicode/ISC, plus BSL-1.0 and CC0-1.0 via Windows clipboard and WGSL parsing crates).
