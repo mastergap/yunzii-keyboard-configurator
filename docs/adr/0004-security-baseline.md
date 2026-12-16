@@ -65,9 +65,10 @@ This ADR is the security baseline; other ADRs must state how they comply with it
 - [x] GitHub settings: secret scanning + push protection, Dependabot alerts/updates, private
       vulnerability reporting
 - [x] Branch protection on `main`
-- [ ] `cargo-deny` + `#![forbid(unsafe_code)]` (with ADR-0002 implementation)
+- [x] `cargo-deny` + `#![forbid(unsafe_code)]` (with ADR-0002 implementation)
 - [ ] HID report validation helpers + fuzz/property tests (with the protocol ADR)
 
 ## Changelog
 
 - 2026-12-16 — Accepted; repository baseline implemented with the project bootstrap
+- 2026-12-17 — `cargo-deny` config added (`deny.toml`); `unsafe_code = forbid` is set in the workspace lints

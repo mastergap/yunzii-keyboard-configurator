@@ -11,4 +11,5 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+iced = "=0.14.0"
 yunzii-device = { path = "../device" }

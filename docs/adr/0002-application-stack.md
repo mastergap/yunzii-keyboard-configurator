@@ -91,7 +91,7 @@ USB HID, in a single Cargo workspace:
 
 - [x] Cargo workspace with `crates/device` and `crates/app`, `rust-toolchain.toml`, lints
       (`clippy` pedantic where sensible, `forbid(unsafe_code)`)
-- [ ] `cargo-deny` config (licenses allow-list, advisories, bans, sources)
+- [x] `cargo-deny` config (licenses allow-list, advisories, bans, sources)
 - [ ] `device`: transport trait + `hidapi` implementation + mock transport; enumerate the B75 Pro
 - [ ] `app`: minimal iced window showing device connection state (after the app-shell UX is decided)
 - [ ] Linux udev rule file + docs
@@ -101,3 +101,4 @@ USB HID, in a single Cargo workspace:
 - 2026-12-16 — Proposed
 - 2026-12-16 — Accepted by the maintainer
 - 2026-12-16 — Workspace scaffold (`crates/device`, `crates/app`, pinned toolchain, lints) implemented
+- 2026-12-17 — `cargo-deny` config added (`deny.toml`)
