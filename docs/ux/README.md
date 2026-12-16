@@ -27,4 +27,5 @@ Statuses: `Open` (options under review), `Decided` (option chosen, ADR linked), 
 
 | #  | Topic | Status | Decision | ADR |
 | -- | ----- | ------ | -------- | --- |
-| —  | (none yet; first candidates: app shell & navigation, key remap view, lighting view) | | | |
+| 0001 | [App shell and navigation](0001-app-shell/README.md) | Open | — | — |
+| —  | (next candidates: key remap view, lighting view, macro editor) | | | |
