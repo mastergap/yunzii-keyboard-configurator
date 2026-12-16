@@ -100,14 +100,15 @@ Option A, with a read-only check of Option D first.
 
 ## Implementation plan
 
-- [ ] `docs/research/protocol/` skeleton: capture procedure (usbmon + Wireshark), scrubbing
+- [x] `docs/research/protocol/` skeleton: capture procedure (usbmon + Wireshark), scrubbing
       checklist, spec template
 - [x] Device enumeration and descriptors (vendor/product ID, usage page, report sizes), read-only:
       recorded in `docs/research/protocol/usb-descriptors.md` (from `lsusb` and sysfs)
 - [x] `Transport` trait, `MockTransport`, bounds-checked report types in `crates/device`
 - [ ] `HidApiTransport` (open, feature reports). B75 Pro enumeration (read-only) is done; the I/O
       waits for captures that confirm the framing
-- [ ] Captures and decoded spec for: read configuration, firmware version
+- [ ] Captures and decoded spec for: read configuration (captured, partially decoded in
+      `feature-report-framing.md`), firmware version (command not identified yet)
 - [ ] Linux udev rule scoped to the keyboard's IDs, plus docs
 - [ ] One PR per further feature (keymap, lighting, settings, macros), each with captures and
       fixtures
@@ -117,3 +118,4 @@ Option A, with a read-only check of Option D first.
 - 2026-12-16 — Proposed
 - 2026-12-17 — Accepted by the maintainer (confirmed in session; status recorded here)
 - 2026-12-17 — Descriptors recorded; `Transport`, `MockTransport`, `Report` and read-only enumeration implemented. The config interface uses 64-byte feature reports (vendor page `0xFFFF`, usage `0x02`), so the transport is feature-report based
+- 2026-12-17 — First capture ("Read Device Configuration", read-only, 47 request/response pairs) and capture procedure recorded; framing (64-byte feature reports, report ID 0, checksum byte 7) documented
