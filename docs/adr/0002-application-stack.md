@@ -1,7 +1,7 @@
 # 0002. Application stack
 
 - **Status:** Accepted
-- **Implementation:** Not started
+- **Implementation:** In progress
 - **Date:** 2026-12-16
 - **Supersedes / Superseded by:** —
 - **UX reference:** — (UX proposals for the app shell will follow; they must be implementable with
@@ -89,7 +89,7 @@ USB HID, in a single Cargo workspace:
 
 ## Implementation plan
 
-- [ ] Cargo workspace with `crates/device` and `crates/app`, `rust-toolchain.toml`, lints
+- [x] Cargo workspace with `crates/device` and `crates/app`, `rust-toolchain.toml`, lints
       (`clippy` pedantic where sensible, `forbid(unsafe_code)`)
 - [ ] `cargo-deny` config (licenses allow-list, advisories, bans, sources)
 - [ ] `device`: transport trait + `hidapi` implementation + mock transport; enumerate the B75 Pro
@@ -100,3 +100,4 @@ USB HID, in a single Cargo workspace:
 
 - 2026-12-16 — Proposed
 - 2026-12-16 — Accepted by the maintainer
+- 2026-12-16 — Workspace scaffold (`crates/device`, `crates/app`, pinned toolchain, lints) implemented
