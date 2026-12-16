@@ -68,8 +68,14 @@ is **not decoded yet**.
   assignment change on a test key with the maintainer, with read-before and read-after.
 - Whether the response carries a checksum.
 
+## Verification on hardware
+
+On Linux with `hidapi` (hidraw backend), a feature report is framed as 65 bytes: the report ID
+byte `0x00` followed by the 64-byte payload, for both send and get. A replay of the captured
+exchanges `0x85`, `0x88` and `0x86` returned exactly the recorded replies (`cargo test -p
+yunzii-device -- --ignored`). The same framing on macOS and Windows is **not yet verified**.
+
 ## Consequence for the code (ADR-0005)
 
-Report framing is now known well enough to implement `HidApiTransport` for **64-byte feature
-reports with report ID 0**, and request building and checksum validation in the protocol
-layer. Parsing of responses stays out until the entries are decoded.
+`HidApiTransport` and `build_request` (framing and checksum) are implemented from this
+document. Parsing of responses stays out until the entries are decoded.

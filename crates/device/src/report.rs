@@ -35,6 +35,11 @@ impl Report {
         Self([0; FEATURE_REPORT_LEN])
     }
 
+    /// Wraps bytes whose length is already guaranteed by the type.
+    pub(crate) const fn from_array(bytes: [u8; FEATURE_REPORT_LEN]) -> Self {
+        Self(bytes)
+    }
+
     /// Builds a report from device or caller bytes.
     ///
     /// # Errors

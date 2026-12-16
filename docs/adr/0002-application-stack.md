@@ -93,7 +93,7 @@ USB HID, in a single Cargo workspace:
       (`clippy` pedantic where sensible, `forbid(unsafe_code)`)
 - [x] `cargo-deny` config (licenses allow-list, advisories, bans, sources)
 - [x] `device`: transport trait + mock transport; enumerate the B75 Pro (read-only)
-- [ ] `device`: `hidapi` transport implementation (open, feature reports), once captures confirm
+- [x] `device`: `hidapi` transport implementation (open, feature reports), once captures confirm
       the framing (ADR-0005)
 - [ ] `app`: minimal iced window showing device connection state (after the app-shell UX is decided)
 - [x] Linux udev rule file + docs
@@ -106,3 +106,4 @@ USB HID, in a single Cargo workspace:
 - 2026-12-17 — `cargo-deny` config added (`deny.toml`)
 - 2026-12-17 — `device`: transport trait, `MockTransport`, bounds-checked `Report`, read-only B75 Pro enumeration (`hidapi` 2.6.7, pinned). The `hidapi` I/O implementation is deferred until the framing is captured
 - 2026-12-17 — Linux udev rule (`packaging/linux/`) and `docs/linux-udev.md` added
+- 2026-12-17 — `HidApiTransport` implemented (64-byte feature reports, report ID 0) and verified against a real keyboard
