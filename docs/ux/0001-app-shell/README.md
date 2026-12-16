@@ -1,9 +1,9 @@
 # UX 0001. App shell and navigation
 
-- **Status:** Open
-- **Date:** 2026-12-16
-- **Decision:** — (pending)
-- **ADR:** — (written after the decision)
+- **Status:** Decided
+- **Date:** 2026-12-16 (decided 2026-12-16)
+- **Decision:** [final.html](final.html): option A layout with option C colours, plus an unsaved-changes banner
+- **ADR:** [0006](../../adr/0006-app-shell-and-navigation.md)
 
 ## Problem
 
@@ -74,4 +74,27 @@ as modal dialogs from the top bar. Least chrome, most direct manipulation.
 
 ## Decision
 
-_(empty: to be filled by `/ux-decide`)_
+**Chosen: [final.html](final.html)**, a mix of option A and option C.
+
+- **Layout from A:** left sidebar with the six sections, the keyboard in the centre, a right-hand
+  inspector for the current section, full-width pages for Macros and Settings, and device chip,
+  profile select and theme toggle in the top bar.
+- **Colours from C:** the amber accent (`#a8420a` light, `#ffb454` dark) on the neutral surfaces
+  shared by all options.
+- **Addition requested by the maintainer:** an unsaved-changes indicator: a sticky banner
+  ("N unsaved changes in …") with **Discard changes** and **Apply all to keyboard**, an accent dot
+  on each sidebar section with pending edits, and per-section Apply buttons that clear only that
+  section.
+
+**Rationale:** A is the simplest to build in iced (rows, columns, one canvas) and scales to more
+sections. C's palette was preferred visually.
+
+**Rejected:**
+- **B (top tabs + bottom dock):** the dock gets cramped in short windows and the tab bar wraps as
+  sections are added.
+- **C's interaction model (tool rail, floating editor, dialogs):** the highest iced effort
+  (anchored overlays, modals) and a more complex focus order. Only its colours were kept.
+
+**Answers to the open questions:** changes are written only on Apply (per section or all);
+the profile selector stays in the top bar. Minimum window size, device-level action placement and
+a key-legend editor are left to later proposals.

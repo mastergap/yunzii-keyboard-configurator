@@ -27,5 +27,5 @@ Statuses: `Open` (options under review), `Decided` (option chosen, ADR linked), 
 
 | #  | Topic | Status | Decision | ADR |
 | -- | ----- | ------ | -------- | --- |
-| 0001 | [App shell and navigation](0001-app-shell/README.md) | Open | — | — |
+| 0001 | [App shell and navigation](0001-app-shell/README.md) | Decided | [final.html](0001-app-shell/final.html): sidebar + inspector, amber accent, unsaved-changes banner | [0006](../adr/0006-app-shell-and-navigation.md) |
 | —  | (next candidates: key remap view, lighting view, macro editor) | | | |
