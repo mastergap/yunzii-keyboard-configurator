@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Final candidate · Sidebar and inspector, amber accent</title>
+<style>:root{--acc-l:#a8420a;--acc-d:#ffb454}
+:root{color-scheme:light dark}
+html[data-theme=light]{--bg:#f4f5f9;--surface:#ffffff;--surface2:#eceef5;--line:#d3d7e4;--text:#1a1d29;--muted:#555c73;--accent:var(--acc-l);--on-accent:#ffffff;--cap:#ffffff;--cap-line:#b9bfd1;--cap-text:#1a1d29;--shadow:0 1px 2px rgba(20,25,50,.12),0 6px 18px rgba(20,25,50,.08);--ok:#17794a;--warn:#8a5a00}
+html[data-theme=dark]{--bg:#12141b;--surface:#1b1e29;--surface2:#242838;--line:#343a50;--text:#e9ebf4;--muted:#a6adc4;--accent:var(--acc-d);--on-accent:#10131c;--cap:#2a2f42;--cap-line:#444b68;--cap-text:#eceef7;--shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35);--ok:#5fd397;--warn:#f0b955}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1,h2,h3{margin:0;font-weight:650;letter-spacing:.1px}
+h2{font-size:17px}h3{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:8px}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.btn{background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--on-accent);border-color:transparent;font-weight:600}
+.btn.ghost{background:transparent}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;background:var(--surface2);border:1px solid var(--line);font-size:13px;color:var(--text)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.muted{color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px}
+.stack{display:flex;flex-direction:column;gap:14px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--surface2)}
+.seg button{border:0;background:transparent;padding:6px 12px;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--on-accent);font-weight:600}
+.field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.field.inline{flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
+.field output{color:var(--text);font-variant-numeric:tabular-nums;min-width:2ch;text-align:right}
+select,input[type=number],input[type=text]{background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+input[type=color]{width:42px;height:32px;border:1px solid var(--line);border-radius:8px;background:var(--surface2);padding:2px}
+.grid-chips{display:flex;flex-wrap:wrap;gap:6px}
+.grid-chips button{background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:13px}
+.grid-chips button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:600}
+.swatches{display:flex;gap:6px;flex-wrap:wrap}
+.swatches button{width:26px;height:26px;border-radius:7px;border:2px solid var(--line);padding:0}
+.swatches button[aria-pressed=true]{border-color:var(--text)}
+.pane[hidden]{display:none}
+table.steps{width:100%;border-collapse:collapse;font-size:14px}
+table.steps th{font-size:12px;text-align:left;color:var(--muted);font-weight:600;padding:4px 8px}
+table.steps td{padding:6px 8px;border-top:1px solid var(--line)}
+.kbd-wrap{width:100%}
+.kbd{--u:46px;display:flex;flex-direction:column;align-items:flex-start;margin:0 auto;width:calc(var(--u)*16)}
+.kbd .krow{display:flex}
+.key{position:relative;height:calc(var(--u) - 4px);margin:2px;padding:0;border-radius:7px;background:var(--cap);border:1px solid var(--cap-line);color:var(--cap-text);font-size:calc(var(--u)*.26);display:flex;align-items:center;justify-content:center;flex:none}
+.key:hover{border-color:var(--accent)}
+.key[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.key.mod::before{content:"";position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.key.dis{opacity:.5;text-decoration:line-through}
+.key.sys{border-style:dashed}
+.key.gap{visibility:hidden;border:0}
+.key.knob{border-radius:50%;width:calc(var(--u) - 4px);background:radial-gradient(circle at 35% 30%,var(--surface2),var(--cap));font-size:calc(var(--u)*.2)}
+.kbd[data-mode=light] .key::after,.kbd[data-mode=paint] .key::after{content:"";position:absolute;left:6px;right:6px;bottom:4px;height:5px;border-radius:3px;background:var(--kc,#888)}
+.kbd[data-mode=paint] .key::after{height:9px;left:3px;right:3px;bottom:3px}
+.kbd[data-mode=paint] .key{cursor:crosshair}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);justify-content:center;margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--accent);margin-right:5px;vertical-align:-1px}
+.theme-toggle{min-width:84px}
+@media (prefers-reduced-motion:no-preference){.key,.btn{transition:border-color .12s,background .12s}}
+
+.app{display:grid;grid-template-columns:208px 1fr;min-height:100vh}
+.side{background:var(--surface);border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
+.brand{font-weight:700;font-size:16px;padding:4px 10px 14px}.brand small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.side nav{display:flex;flex-direction:column;gap:2px}
+.nav{display:flex;gap:10px;align-items:center;text-align:left;width:100%;border:0;background:transparent;border-radius:9px;padding:9px 10px}
+.nav .ic{width:22px;text-align:center;font-size:15px}
+.nav:hover{background:var(--surface2)}
+.nav[aria-current=page]{background:var(--accent);color:var(--on-accent);font-weight:600}
+.side-foot{margin-top:auto;font-size:12px;color:var(--muted);padding:8px 10px}
+.top{display:flex;align-items:center;gap:12px;padding:12px 24px;border-bottom:1px solid var(--line);background:var(--surface)}
+.top h1{font-size:18px;margin-right:auto}
+.content{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;padding:20px 24px;align-items:start}
+.content.page{grid-template-columns:minmax(0,1fr)}
+#stage{padding:28px 12px 16px}
+@media (max-width:1000px){.content{grid-template-columns:1fr}}
+
+.pending{display:none;align-items:center;gap:12px;padding:8px 24px;background:color-mix(in srgb,var(--accent) 16%,var(--surface));border-bottom:1px solid var(--accent);position:sticky;top:0;z-index:3}
+.pending.on{display:flex}
+.pending .msg{margin-right:auto;font-weight:600}.pending .msg span{font-weight:400;color:var(--muted)}
+.nav .pend{margin-left:auto;width:9px;height:9px;border-radius:50%;background:var(--accent);display:none}
+.nav.dirty .pend{display:block}
+.nav[aria-current=page] .pend{background:var(--on-accent)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.toast{position:fixed;right:24px;bottom:24px;background:var(--surface);border:1px solid var(--ok);color:var(--text);padding:10px 16px;border-radius:10px;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+</style></head><body>
+<div class="app"><aside class="side"><div class="brand">B75 Configurator<small>Unofficial · offline</small></div><nav aria-label="Sections"><button class="nav" type="button" data-view="keys"><span class="ic" aria-hidden="true">⌨</span>Keys<span class="pend" aria-hidden="true"></span><span class="sr pend-sr"></span></button><button class="nav" type="button" data-view="fn"><span class="ic" aria-hidden="true">⇪</span>Fn layer<span class="pend" aria-hidden="true"></span><span class="sr pend-sr"></span></button><button class="nav" type="button" data-view="light"><span class="ic" aria-hidden="true">✦</span>Lighting<span class="pend" aria-hidden="true"></span><span class="sr pend-sr"></span></button><button class="nav" type="button" data-view="paint"><span class="ic" aria-hidden="true">▦</span>Per-key RGB<span class="pend" aria-hidden="true"></span><span class="sr pend-sr"></span></button><button class="nav" type="button" data-view="macros"><span class="ic" aria-hidden="true">⏺</span>Macros<span class="pend" aria-hidden="true"></span><span class="sr pend-sr"></span></button><button class="nav" type="button" data-view="settings"><span class="ic" aria-hidden="true">⚙</span>Settings<span class="pend" aria-hidden="true"></span><span class="sr pend-sr"></span></button></nav><div class="side-foot">Changes are written to the keyboard only when you press Apply.</div></aside>
+<div class="main"><header class="top"><h1 id="title"></h1><label class="field inline" style="color:var(--text)"><span class="muted">Profile</span><select aria-label="Profile"><option>Profile 1</option><option>Profile 2</option><option>Profile 3</option></select></label><span class="chip"><i class="dot"></i>B75 Pro · USB · ID1882_V103</span><button class="btn theme-toggle" type="button"></button></header>
+<div class="pending" id="pending" role="status" aria-live="polite"><span class="msg" id="pmsg"></span><button class="btn" type="button" id="discard">Discard changes</button><button class="btn primary" type="button" id="applyall">Apply all to keyboard</button></div><main class="content" id="content"><section id="stage" class="card" aria-label="Keyboard"><div class="kbd-wrap"><div id="kbd"></div></div><div class="legend"><span><i></i>modified</span><span>╌ system key (locked)</span><span>⌀ strikethrough = disabled</span></div></section>
+<aside id="inspector" class="card" aria-label="Inspector"><div class="pane" data-insp="keys" hidden><h2 style="margin-bottom:12px">Key remapping</h2><div class="stack">
+<div class="selhead"><h3>Selected key</h3><div class="row"><strong style="font-size:22px" data-bind="key">Q</strong><span class="chip">assigned: Q</span></div></div>
+<p class="muted" style="margin:0">Base layer · profile 1.</p>
+<div class="seg" role="group" data-group="k-as"><button type="button" aria-pressed="true" data-show="k-p1">Key combo</button><button type="button" aria-pressed="false" data-show="k-p2">Macro</button><button type="button" aria-pressed="false" data-show="k-p3">Function</button><button type="button" aria-pressed="false" data-show="k-p4">Disable</button></div>
+<div class="pane" data-group="k-as" id="k-p1"><div class="row"><span class="chip">Q</span> + <span class="chip muted">press a key…</span> + <span class="chip muted">press a key…</span></div><p class="muted">Up to 3 keys. Press keys on your keyboard, or pick one:</p><div class="grid-chips"><button type="button" aria-pressed="false">Esc</button><button type="button" aria-pressed="false">Tab</button><button type="button" aria-pressed="false">Caps Lock</button><button type="button" aria-pressed="false">Backspace</button><button type="button" aria-pressed="false">Enter</button><button type="button" aria-pressed="false">Space</button><button type="button" aria-pressed="false">Ctrl</button><button type="button" aria-pressed="false">Shift</button><button type="button" aria-pressed="false">Alt</button><button type="button" aria-pressed="false">Win</button><button type="button" aria-pressed="false">Menu</button><button type="button" aria-pressed="false">Arrows</button><button type="button" aria-pressed="false">PrtSc</button><button type="button" aria-pressed="false">Scroll Lock</button><button type="button" aria-pressed="false">Pause</button><button type="button" aria-pressed="false">Home</button><button type="button" aria-pressed="false">Ins</button><button type="button" aria-pressed="false">End</button><button type="button" aria-pressed="false">Del</button><button type="button" aria-pressed="false">PgUp</button><button type="button" aria-pressed="false">PgDn</button><button type="button" aria-pressed="false">F1–F12</button><button type="button" aria-pressed="false">Numpad</button></div></div>
+<div class="pane" data-group="k-as" id="k-p2" hidden><label class="field">Macro from library<select><option>Copy ▸ Paste</option><option>Open terminal</option><option>Rapid fire ×20</option></select></label></div>
+<div class="pane" data-group="k-as" id="k-p3" hidden><div class="grid-chips single"><button type="button" aria-pressed="false">Previous</button><button type="button" aria-pressed="false">Next</button><button type="button" aria-pressed="false">Stop</button><button type="button" aria-pressed="false">Play / Pause</button><button type="button" aria-pressed="false">Mute</button><button type="button" aria-pressed="false">Volume up</button><button type="button" aria-pressed="false">Volume down</button><button type="button" aria-pressed="false">Media player</button><button type="button" aria-pressed="false">Calculator</button><button type="button" aria-pressed="false">Mail</button><button type="button" aria-pressed="false">Browser home</button><button type="button" aria-pressed="false">Search</button><button type="button" aria-pressed="false">File explorer</button><button type="button" aria-pressed="false">Brightness up</button><button type="button" aria-pressed="false">Brightness down</button><button type="button" aria-pressed="false">Refresh</button><button type="button" aria-pressed="false">Zoom in</button><button type="button" aria-pressed="false">Zoom out</button></div></div>
+<div class="pane" data-group="k-as" id="k-p4" hidden><p class="muted">This key will do nothing until you reset it.</p></div>
+<div class="row"><button class="btn primary" type="button">Apply to keyboard</button><button class="btn" type="button">Reset key</button></div>
+</div></div><div class="pane" data-insp="fn" hidden><h2 style="margin-bottom:12px">Fn layer</h2><div class="stack">
+<div class="selhead"><h3>Selected key</h3><div class="row"><strong style="font-size:22px" data-bind="key">Q</strong><span class="chip">assigned: Q</span></div></div>
+<p class="muted" style="margin:0">Fn layer · profile 1. Keys marked “system” (Fn, Space) are locked.</p>
+<div class="seg" role="group" data-group="f-as"><button type="button" aria-pressed="true" data-show="f-p1">Key combo</button><button type="button" aria-pressed="false" data-show="f-p2">Macro</button><button type="button" aria-pressed="false" data-show="f-p3">Function</button><button type="button" aria-pressed="false" data-show="f-p4">Disable</button></div>
+<div class="pane" data-group="f-as" id="f-p1"><div class="row"><span class="chip">Q</span> + <span class="chip muted">press a key…</span> + <span class="chip muted">press a key…</span></div><p class="muted">Up to 3 keys. Press keys on your keyboard, or pick one:</p><div class="grid-chips"><button type="button" aria-pressed="false">Esc</button><button type="button" aria-pressed="false">Tab</button><button type="button" aria-pressed="false">Caps Lock</button><button type="button" aria-pressed="false">Backspace</button><button type="button" aria-pressed="false">Enter</button><button type="button" aria-pressed="false">Space</button><button type="button" aria-pressed="false">Ctrl</button><button type="button" aria-pressed="false">Shift</button><button type="button" aria-pressed="false">Alt</button><button type="button" aria-pressed="false">Win</button><button type="button" aria-pressed="false">Menu</button><button type="button" aria-pressed="false">Arrows</button><button type="button" aria-pressed="false">PrtSc</button><button type="button" aria-pressed="false">Scroll Lock</button><button type="button" aria-pressed="false">Pause</button><button type="button" aria-pressed="false">Home</button><button type="button" aria-pressed="false">Ins</button><button type="button" aria-pressed="false">End</button><button type="button" aria-pressed="false">Del</button><button type="button" aria-pressed="false">PgUp</button><button type="button" aria-pressed="false">PgDn</button><button type="button" aria-pressed="false">F1–F12</button><button type="button" aria-pressed="false">Numpad</button></div></div>
+<div class="pane" data-group="f-as" id="f-p2" hidden><label class="field">Macro from library<select><option>Copy ▸ Paste</option><option>Open terminal</option><option>Rapid fire ×20</option></select></label></div>
+<div class="pane" data-group="f-as" id="f-p3" hidden><div class="grid-chips single"><button type="button" aria-pressed="false">Previous</button><button type="button" aria-pressed="false">Next</button><button type="button" aria-pressed="false">Stop</button><button type="button" aria-pressed="false">Play / Pause</button><button type="button" aria-pressed="false">Mute</button><button type="button" aria-pressed="false">Volume up</button><button type="button" aria-pressed="false">Volume down</button><button type="button" aria-pressed="false">Media player</button><button type="button" aria-pressed="false">Calculator</button><button type="button" aria-pressed="false">Mail</button><button type="button" aria-pressed="false">Browser home</button><button type="button" aria-pressed="false">Search</button><button type="button" aria-pressed="false">File explorer</button><button type="button" aria-pressed="false">Brightness up</button><button type="button" aria-pressed="false">Brightness down</button><button type="button" aria-pressed="false">Refresh</button><button type="button" aria-pressed="false">Zoom in</button><button type="button" aria-pressed="false">Zoom out</button></div></div>
+<div class="pane" data-group="f-as" id="f-p4" hidden><p class="muted">This key will do nothing until you reset it.</p></div>
+<div class="row"><button class="btn primary" type="button">Apply to keyboard</button><button class="btn" type="button">Reset key</button></div>
+</div></div><div class="pane" data-insp="light" hidden><h2 style="margin-bottom:12px">Lighting effects</h2><div class="stack">
+<div><h3>Effect</h3><div class="grid-chips single"><button type="button" aria-pressed="true">Wave</button><button type="button" aria-pressed="false">Ripple</button><button type="button" aria-pressed="false">Starlight</button><button type="button" aria-pressed="false">Stream</button><button type="button" aria-pressed="false">Shadow</button><button type="button" aria-pressed="false">Mountain Wave</button><button type="button" aria-pressed="false">Sine Wave</button><button type="button" aria-pressed="false">Color Spring</button><button type="button" aria-pressed="false">Traceless Snowstep</button><button type="button" aria-pressed="false">Flower Wave</button><button type="button" aria-pressed="false">Kill Two Birds</button><button type="button" aria-pressed="false">Circle Wave</button><button type="button" aria-pressed="false">Colorful Cross</button><button type="button" aria-pressed="false">Snow Fall</button><button type="button" aria-pressed="false">Meteor</button><button type="button" aria-pressed="false">Always On</button><button type="button" aria-pressed="false">Dynamic Breathing</button><button type="button" aria-pressed="false">Spectrum Cycle</button><button type="button" aria-pressed="false">Custom</button><button type="button" aria-pressed="false">Music Follow</button><button type="button" aria-pressed="false">Light Shadow</button></div></div>
+<div><h3>Colour</h3><div class="row"><div class="seg" role="group" data-group="lc"><button type="button" aria-pressed="true">Rainbow</button><button type="button" aria-pressed="false">Single colour</button></div><input type="color" value="#2ec4ff" aria-label="Effect colour"></div></div>
+<label class="field"><span class="row" style="justify-content:space-between;width:100%"><span>Brightness</span><output id="lb-out"></output></span><input type="range" id="lb" min="0" max="4" value="3"></label><label class="field"><span class="row" style="justify-content:space-between;width:100%"><span>Speed</span><output id="ls-out"></output></span><input type="range" id="ls" min="0" max="4" value="2"></label>
+<div><h3>Direction</h3><div class="seg" role="group" data-group="ld"><button type="button" aria-pressed="true">Outward</button><button type="button" aria-pressed="false">Inward</button></div></div>
+<div class="row"><button class="btn primary" type="button">Apply to keyboard</button></div>
+</div></div><div class="pane" data-insp="paint" hidden><h2 style="margin-bottom:12px">Per-key RGB</h2><div class="stack">
+<div><h3>Tool</h3><div class="grid-chips">
+<button type="button" data-tool="pen" aria-pressed="true">✎ Pen</button><button type="button" data-tool="pick" aria-pressed="false">⌖ Eyedropper</button><button type="button" data-tool="random" aria-pressed="false">⚄ Random</button><button type="button" data-tool="eraser" aria-pressed="false">⌫ Eraser</button></div></div>
+<div><h3>Colour</h3><div class="row"><input type="color" id="pen" value="#ff4d6d" aria-label="Pen colour"><div class="swatches" data-target="pen"><button type="button" data-color="#ff4d6d" style="background:#ff4d6d" aria-label="Colour #ff4d6d" aria-pressed="false"></button><button type="button" data-color="#ff9f1c" style="background:#ff9f1c" aria-label="Colour #ff9f1c" aria-pressed="false"></button><button type="button" data-color="#ffd23f" style="background:#ffd23f" aria-label="Colour #ffd23f" aria-pressed="false"></button><button type="button" data-color="#3ddc84" style="background:#3ddc84" aria-label="Colour #3ddc84" aria-pressed="false"></button><button type="button" data-color="#2ec4ff" style="background:#2ec4ff" aria-label="Colour #2ec4ff" aria-pressed="false"></button><button type="button" data-color="#6c63ff" style="background:#6c63ff" aria-label="Colour #6c63ff" aria-pressed="false"></button><button type="button" data-color="#c77dff" style="background:#c77dff" aria-label="Colour #c77dff" aria-pressed="false"></button><button type="button" data-color="#ffffff" style="background:#ffffff" aria-label="Colour #ffffff" aria-pressed="false"></button></div></div></div>
+<label class="field">Custom light layer<select><option>Layer 1</option><option>Layer 2</option><option>Layer 3</option></select></label>
+<div class="row"><button class="btn" type="button">Read from keyboard</button><button class="btn primary" type="button">Write to keyboard</button></div>
+</div></div></aside><section id="pages" hidden><div data-page="macros" hidden><h2 style="margin-bottom:12px">Macros</h2><div class="row" style="align-items:stretch;gap:16px">
+<div class="card" style="min-width:210px;flex:0 0 220px"><h3>Library</h3><div class="grid-chips single" style="flex-direction:column"><button type="button" aria-pressed="true">Copy ▸ Paste</button><button type="button" aria-pressed="false">Open terminal</button><button type="button" aria-pressed="false">Rapid fire ×20</button></div><div class="row" style="margin-top:10px"><button class="btn" type="button">＋ New</button><button class="btn ghost" type="button">Delete</button></div></div>
+<div class="card stack" style="flex:1;min-width:300px"><div class="row" style="justify-content:space-between"><h2>Copy ▸ Paste</h2><div class="row"><button class="btn" type="button">● Record</button><button class="btn ghost" type="button">Clear</button></div></div>
+<table class="steps"><thead><tr><th>#</th><th>Action</th><th>Key</th><th>Delay</th></tr></thead><tbody><tr><td>1</td><td>Press</td><td>Ctrl</td><td>10 ms</td></tr><tr><td>2</td><td>Press</td><td>C</td><td>10 ms</td></tr><tr><td>3</td><td>Release</td><td>C</td><td>10 ms</td></tr><tr><td>4</td><td>Release</td><td>Ctrl</td><td>—</td></tr></tbody></table>
+<div class="row"><label class="field">Timing<select><option>Recorded delays</option><option>Fixed interval</option></select></label><label class="field">Interval (ms)<input type="number" value="10" min="1" max="1000" style="width:90px"></label></div>
+<div><h3>Playback</h3><div class="seg" role="group" data-group="pb"><button type="button" aria-pressed="true">Repeat N times</button><button type="button" aria-pressed="false">Toggle on/off</button><button type="button" aria-pressed="false">Repeat while held</button></div></div>
+<div class="row"><button class="btn primary" type="button">Save to keyboard</button></div></div></div></div><div data-page="settings" hidden><h2 style="margin-bottom:12px">Settings</h2><div class="stack" style="max-width:640px">
+<div class="card stack"><h3>Typing</h3><label class="field"><span class="row" style="justify-content:space-between;width:100%"><span>Debounce</span><output id="db-out"></output></span><input type="range" id="db" min="1" max="10" value="5"></label></div>
+<div class="card stack"><h3>Sleep timers (minutes)</h3><div class="row">
+<label class="field">2.4G backlight off<input type="number" value="2" min="1" style="width:100px"></label>
+<label class="field">2.4G deep sleep<input type="number" value="30" min="1" style="width:100px"></label>
+<label class="field">Bluetooth backlight off<input type="number" value="2" min="1" style="width:100px"></label>
+<label class="field">Bluetooth deep sleep<input type="number" value="30" min="1" style="width:100px"></label></div></div>
+<div class="card stack"><h3>Device</h3><div class="row"><span class="chip">B75 Pro</span><span class="chip">Firmware ID1882_V103</span><span class="chip"><i class="dot"></i>USB connected</span></div></div>
+<div class="card stack"><h3>Backup</h3><p class="muted" style="margin:0">Save the whole configuration to a local file, or restore one.</p><div class="row"><button class="btn" type="button">Export…</button><button class="btn" type="button">Import…</button></div></div>
+<div class="row"><button class="btn primary" type="button">Apply to keyboard</button></div></div></div></section></main></div></div><div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+const ROWS=[
+ [["Esc"],["F1"],["F2"],["F3"],["F4"],["F5"],["F6"],["F7"],["F8"],["F9"],["F10"],["F11"],["F12"],["Del"],["","gap"],["Knob","knob"]],
+ [["`"],["1"],["2"],["3"],["4"],["5"],["6"],["7"],["8"],["9"],["0"],["-"],["="],["Backspace",2],["Home"]],
+ [["Tab",1.5],["Q"],["W"],["E"],["R"],["T"],["Y"],["U"],["I"],["O"],["P"],["["],["]"],["\\",1.5],["PgUp"]],
+ [["Caps",1.75],["A"],["S"],["D"],["F"],["G"],["H"],["J"],["K"],["L"],[";"],["'"],["Enter",2.25],["PgDn"]],
+ [["Shift",2.25],["Z"],["X"],["C"],["V"],["B"],["N"],["M"],[","],["."],["/"],["Shift ",1.75],["↑"],["End"]],
+ [["Ctrl",1.25],["Win",1.25],["Alt",1.25],["Space",6.25],["Alt "],["Fn"],["Ctrl "],["←"],["↓"],["→"]]
+];
+const MODIFIED=new Set(["Caps","Q","F5"]),DISABLED=new Set(["Win"]);
+function buildKeyboard(el){
+  el.classList.add("kbd");el.setAttribute("role","group");el.setAttribute("aria-label","B75 Pro keyboard layout");
+  ROWS.forEach((r,ri)=>{const row=document.createElement("div");row.className="krow";let col=0;
+    r.forEach(([label,w])=>{const b=document.createElement("button");b.type="button";b.className="key";
+      const isGap=w==="gap",isKnob=w==="knob";const width=(isGap||isKnob)?1:(w||1);
+      if(!isKnob&&!isGap)b.style.width="calc(var(--u)*"+width+" - 4px)";
+      if(isGap){b.className="key gap";b.tabIndex=-1;b.setAttribute("aria-hidden","true");b.style.width="calc(var(--u) - 4px)"}
+      else{b.textContent=label.trim();b.dataset.key=label.trim();b.setAttribute("aria-pressed","false");b.tabIndex=-1;
+        if(isKnob){b.classList.add("knob");b.textContent="Knob";b.setAttribute("aria-label","Rotary knob")}
+        if(label==="Fn"||label==="Space")b.classList.add("sys");if(MODIFIED.has(label))b.classList.add("mod");if(DISABLED.has(label))b.classList.add("dis");
+        b.style.setProperty("--kc","hsl("+Math.round((col*360/16))+" 85% 60%)");
+        b.dataset.row=ri}
+      col+=width;row.appendChild(b)});el.appendChild(row)});
+  const keys=[...el.querySelectorAll(".key:not(.gap)")];
+  (keys.find(k=>k.dataset.key==="Q")||keys[0]).tabIndex=0;
+  function fit(){const w=el.parentElement.clientWidth;el.style.setProperty("--u",Math.max(28,Math.min(58,Math.floor(w/16)))+"px")}
+  new ResizeObserver(fit).observe(el.parentElement);fit();
+  function select(k){keys.forEach(x=>{x.setAttribute("aria-pressed",x===k?"true":"false");x.tabIndex=x===k?0:-1});
+    document.querySelectorAll("[data-bind=key]").forEach(n=>n.textContent=k.dataset.key);
+    el.dispatchEvent(new CustomEvent("keypick",{detail:k}))}
+  el.addEventListener("click",e=>{const k=e.target.closest(".key");if(!k||k.classList.contains("gap"))return;
+    if(el.dataset.mode==="paint"){const t=window.tool||"pen";const pen=document.getElementById("pen");
+      if(t==="pen")k.style.setProperty("--kc",pen.value);
+      else if(t==="eraser")k.style.setProperty("--kc","#555a6b");
+      else if(t==="random")k.style.setProperty("--kc","hsl("+Math.floor(Math.random()*360)+" 80% 58%)");
+      else if(t==="pick"){const c=getComputedStyle(k).getPropertyValue("--kc").trim();const m=c.match(/^#[0-9a-f]{6}$/i);if(m)pen.value=c}}
+    select(k)});
+  el.addEventListener("keydown",e=>{const k=document.activeElement;if(!k||!k.classList.contains("key"))return;
+    const dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!dir)return;e.preventDefault();
+    const rc=k.getBoundingClientRect(),cx=rc.left+rc.width/2,cy=rc.top+rc.height/2;let best=null,bd=1e9;
+    keys.forEach(o=>{if(o===k)return;const r=o.getBoundingClientRect(),ox=r.left+r.width/2,oy=r.top+r.height/2,dx=ox-cx,dy=oy-cy;
+      if(dir[0]&&(Math.sign(dx)!==dir[0]||Math.abs(dy)>rc.height/2))return;
+      if(dir[1]&&(Math.sign(dy)!==dir[1]||Math.abs(dx)>rc.width*2))return;
+      const d=Math.hypot(dx,dy);if(d<bd){bd=d;best=o}});
+    if(best){keys.forEach(x=>x.tabIndex=-1);best.tabIndex=0;best.focus()}});
+  return {keys,select};
+}
+
+const html=document.documentElement;
+html.dataset.theme=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";
+document.querySelectorAll(".theme-toggle").forEach(b=>{const upd=()=>b.textContent=html.dataset.theme==="dark"?"☀ Light":"☾ Dark";upd();
+  b.addEventListener("click",()=>{html.dataset.theme=html.dataset.theme==="dark"?"light":"dark";upd()})});
+document.querySelectorAll(".seg").forEach(seg=>{seg.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+  seg.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false"));
+  if(b.dataset.show){const g=seg.dataset.group;document.querySelectorAll('.pane[data-group="'+g+'"]').forEach(p=>p.hidden=p.id!==b.dataset.show)}})});
+document.querySelectorAll(".grid-chips.single").forEach(g=>g.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+  g.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false"))}));
+document.querySelectorAll("input[type=range]").forEach(r=>{const o=document.getElementById(r.id+"-out");const u=()=>{if(o)o.textContent=r.value};r.addEventListener("input",u);u()});
+document.querySelectorAll(".swatches").forEach(g=>g.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+  g.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false"));
+  const t=document.getElementById(g.dataset.target);if(t)t.value=b.dataset.color}));
+document.querySelectorAll("[data-tool]").forEach(b=>b.addEventListener("click",()=>{window.tool=b.dataset.tool;
+  document.querySelectorAll("[data-tool]").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false"))}));
+
+const TITLES={"keys": "Key remapping", "fn": "Fn layer", "light": "Lighting effects", "paint": "Per-key RGB", "macros": "Macros", "settings": "Settings"};const kb=buildKeyboard(document.getElementById("kbd"));
+function show(v){document.querySelectorAll(".nav").forEach(n=>n.toggleAttribute("aria-current",n.dataset.view===v)||0);
+  document.querySelectorAll(".nav").forEach(n=>{if(n.dataset.view===v)n.setAttribute("aria-current","page");else n.removeAttribute("aria-current")});
+  document.getElementById("title").textContent=TITLES[v];
+  const isPage=v==="macros"||v==="settings";const c=document.getElementById("content");c.classList.toggle("page",isPage);
+  document.getElementById("stage").hidden=isPage;document.getElementById("inspector").hidden=isPage;document.getElementById("pages").hidden=!isPage;
+  document.querySelectorAll("[data-insp]").forEach(p=>p.hidden=p.dataset.insp!==v);
+  document.querySelectorAll("[data-page]").forEach(p=>p.hidden=p.dataset.page!==v);
+  document.getElementById("kbd").dataset.mode=v;}
+document.querySelectorAll(".nav").forEach(n=>n.addEventListener("click",()=>show(n.dataset.view)));show("keys");kb.select(kb.keys.find(k=>k.dataset.key==="Q"));
+if(TITLES[location.hash.slice(1)])show(location.hash.slice(1));
+
+const dirty={},NAMES={"keys": "Key remapping", "fn": "Fn layer", "light": "Lighting effects", "paint": "Per-key RGB", "macros": "Macros", "settings": "Settings"};const cur=()=>document.querySelector(".nav[aria-current]").dataset.view;
+const toast=document.getElementById("toast");let tt;
+function say(t){toast.textContent=t;toast.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>toast.classList.remove("on"),2200)}
+function refresh(){const ks=Object.keys(dirty).filter(k=>dirty[k]>0),total=ks.reduce((s,k)=>s+dirty[k],0);
+  document.getElementById("pending").classList.toggle("on",total>0);
+  document.getElementById("pmsg").innerHTML="● "+total+" unsaved change"+(total>1?"s":"")+" <span>in "+ks.map(k=>NAMES[k]).join(", ")+" · not written to the keyboard yet</span>";
+  document.querySelectorAll(".nav").forEach(n=>{const d=dirty[n.dataset.view]>0;n.classList.toggle("dirty",d);n.querySelector(".pend-sr").textContent=d?"(unsaved changes)":""})}
+function mark(){const v=cur();dirty[v]=(dirty[v]||0)+1;refresh()}
+function clear(v){if(v)delete dirty[v];else for(const k in dirty)delete dirty[k];refresh()}
+document.addEventListener("input",e=>{if(e.target.closest("[data-insp],[data-page]"))mark()});
+document.addEventListener("click",e=>{const t=e.target;
+  if(t.closest("#applyall")){clear();say("All changes written to the keyboard");return}
+  if(t.closest("#discard")){clear();say("Changes discarded");return}
+  const b=t.closest("button");
+  if(b&&b.closest("[data-insp],[data-page]")&&/Apply to keyboard|Write to keyboard|Save to keyboard/.test(b.textContent)){clear(cur());say("Written to the keyboard");return}
+  if(b&&b.closest("[data-insp],[data-page]")&&/Reset key|Read from keyboard/.test(b.textContent)){clear(cur());return}
+  if(b&&b.closest(".grid-chips,.seg,.swatches")&&!b.hasAttribute("data-tool")&&b.closest("[data-insp],[data-page]"))mark();
+  else if(t.closest(".key")&&document.getElementById("kbd").dataset.mode==="paint"&&["pen","random","eraser"].includes(window.tool||"pen"))mark()});
+</script></body></html>
