@@ -1,7 +1,7 @@
 # 0002. Application stack
 
 - **Status:** Accepted
-- **Implementation:** In progress
+- **Implementation:** Implemented
 - **Date:** 2026-12-16
 - **Supersedes / Superseded by:** —
 - **UX reference:** — (UX proposals for the app shell will follow; they must be implementable with
@@ -95,7 +95,7 @@ USB HID, in a single Cargo workspace:
 - [x] `device`: transport trait + mock transport; enumerate the B75 Pro (read-only)
 - [x] `device`: `hidapi` transport implementation (open, feature reports), once captures confirm
       the framing (ADR-0005)
-- [ ] `app`: minimal iced window showing device connection state (after the app-shell UX is decided)
+- [x] `app`: minimal iced window showing device connection state (after the app-shell UX is decided)
 - [x] Linux udev rule file + docs
 
 ## Changelog
@@ -107,3 +107,4 @@ USB HID, in a single Cargo workspace:
 - 2026-12-17 — `device`: transport trait, `MockTransport`, bounds-checked `Report`, read-only B75 Pro enumeration (`hidapi` 2.6.7, pinned). The `hidapi` I/O implementation is deferred until the framing is captured
 - 2026-12-17 — Linux udev rule (`packaging/linux/`) and `docs/linux-udev.md` added
 - 2026-12-17 — `HidApiTransport` implemented (64-byte feature reports, report ID 0) and verified against a real keyboard
+- 2026-12-17 — Window shows the keyboard connection state with a Rescan button; every checklist item is done
