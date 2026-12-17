@@ -44,7 +44,8 @@ device) becomes awkward; overkill for six sections.
 Option A, implemented in `crates/app` with small modules:
 
 - `shell`: layout (sidebar, top bar, banner, content), navigation messages.
-- `theme`: light/dark palettes from the mockup. Accent `#a8420a` (light) and `#ffb454` (dark),
+- `theme`: light/dark palettes from the mockup. Accent `#983806` (light; `final.html` shows `#a8420a`, darkened so iced's derived hover colour
+  keeps WCAG AA) and `#ffb454` (dark),
   neutral surfaces as in `final.html`. Follows the OS theme, with a manual toggle.
 - `keyboard`: shared canvas widget for the 75% layout + knob (selectable, modified, disabled and
   system-key states; per-key colour bar in lighting modes).
@@ -87,7 +88,7 @@ Option A, implemented in `crates/app` with small modules:
 
 - [x] Add `iced` (pinned) to `crates/app` with a justification of maintenance, MIT licence and
       footprint, and a `cargo-deny` allow-list update
-- [ ] Theme module (light/dark palettes, OS theme detection, manual toggle) with tests for
+- [x] Theme module (light/dark palettes, OS theme detection, manual toggle) with tests for
       palette contrast (WCAG AA) on the key text/background pairs
 - [ ] Shell layout: sidebar, top bar (static device chip and profile), content switching between
       sections, placeholder section content
@@ -103,3 +104,4 @@ Option A, implemented in `crates/app` with small modules:
 - 2026-12-17 — Accepted by the maintainer (confirmed in session; status recorded here)
 - 2026-12-17 — `iced` 0.14.0 (pinned with `=`) added with a minimal window and theme toggle; `deny.toml` added. Justification: the stack chosen in ADR-0002; MIT licence; maintained (System76 COSMIC). Tree is permissive-licensed (MIT/Apache/BSD/Zlib/Unicode/ISC, plus BSL-1.0 and CC0-1.0 via Windows clipboard and WGSL parsing crates).
 - 2026-12-17 — Connection state (detected / not found / several / HID error) with Rescan shown in the window; it moves into the top-bar chip once the shell layout exists
+- 2026-12-17 — Theme module: amber palette, OS theme following (`iced::system`) with a manual override, WCAG AA contrast tests on iced's derived palette. Light accent adjusted to `#983806` for the test to pass
