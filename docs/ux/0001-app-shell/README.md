@@ -79,7 +79,7 @@ as modal dialogs from the top bar. Least chrome, most direct manipulation.
 - **Layout from A:** left sidebar with the six sections, the keyboard in the centre, a right-hand
   inspector for the current section, full-width pages for Macros and Settings, and device chip,
   profile select and theme toggle in the top bar.
-- **Colours from C:** the amber accent (`#a8420a` light, `#ffb454` dark) on the neutral surfaces
+- **Colours from C:** the amber accent (`#a8420a` light, `#ffb454` dark; the app uses `#983806` in light so that derived hover colours keep WCAG AA, see ADR-0006) on the neutral surfaces
   shared by all options.
 - **Addition requested by the maintainer:** an unsaved-changes indicator: a sticky banner
   ("N unsaved changes in …") with **Discard changes** and **Apply all to keyboard**, an accent dot
