@@ -13,6 +13,10 @@ sudo udevadm trigger --subsystem-match=hidraw
 Then unplug and replug the keyboard. The rule uses the `uaccess` tag, so access is granted to the
 user logged in at the console (systemd-logind); no group membership is needed.
 
+`packaging/linux/install-udev-rule.sh` does the same in one step (as root, no arguments): it installs
+the bundled rule atomically, refuses to follow symlinks, and reloads udev. The app runs it through
+`pkexec` when you choose "Set up access" (ADR-0007).
+
 To remove it: delete `/etc/udev/rules.d/70-yunzii-b75-pro.rules` and reload the rules.
 
 The rule opens up **only interface 2**, the vendor-defined configuration channel. The keyboard's

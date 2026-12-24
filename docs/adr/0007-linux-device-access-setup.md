@@ -100,7 +100,7 @@ host plus a note.
 
 - [x] Device layer: distinguish permission-denied from other open failures (`TransportError::PermissionDenied`, classified from hidapi's open error; unit-tested)
 - [x] Connection state "found, but no permission" in the app: probe on scan, chip text and the amber banner message (banner buttons come with the next steps)
-- [ ] Helper script in `packaging/linux/` that installs the bundled rule; shellcheck clean; tested in a temp root
+- [x] Helper script in `packaging/linux/` that installs the bundled rule; shellcheck clean; tested in a temp root (`install-udev-rule.sh`, `test-install-udev-rule.sh`, both run in CI)
 - [ ] App action: confirm, run `pkexec`, handle cancel/failure/no-`pkexec`, rescan and replug hint
 - [ ] Manual-commands view with Copy
 - [ ] Flatpak: hide the pkexec action, show host commands
@@ -115,3 +115,4 @@ host plus a note.
 - 2026-12-24 — Accepted by the maintainer
 - 2026-12-24 — Device layer reports `PermissionDenied`
 - 2026-12-24 — App reports "found, no permission" with the Option C banner (message only)
+- 2026-12-24 — Install helper script and its tests added
