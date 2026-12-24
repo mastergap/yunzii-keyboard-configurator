@@ -14,6 +14,7 @@ Template: [template.md](template.md).
 | 0004 | [Security baseline](0004-security-baseline.md)                | Accepted | In progress    | —      |
 | 0005 | [Protocol discovery and device access](0005-protocol-discovery-and-device-access.md) | Accepted | In progress | —      |
 | 0006 | [App shell and navigation](0006-app-shell-and-navigation.md) | Accepted | Implemented | [UX 0001](../ux/0001-app-shell/README.md) |
+| 0007 | [Linux device access setup](0007-linux-device-access-setup.md) | Proposed | Not started | [UX 0002](../ux/0002-linux-device-access/README.md) |
 
 ## Legend
 
