@@ -311,4 +311,15 @@ mod tests {
         assert!(!app.key_marks.is_modified("Q"));
         assert_eq!(app.selected_key, Some("Q"));
     }
+
+    #[test]
+    fn edits_are_kept_while_the_keyboard_cannot_be_opened() {
+        let mut app = App {
+            connection: Connection::NoPermission,
+            ..App::default()
+        };
+        app.apply(Message::SampleEditMade);
+        app.apply(Message::ApplyAllRequested);
+        assert_eq!(app.pending.total(), 1);
+    }
 }
