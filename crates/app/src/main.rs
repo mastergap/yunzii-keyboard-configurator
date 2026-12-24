@@ -2,12 +2,14 @@
 //!
 //! The shell (sidebar, inspector, banner) is built up step by step, see ADR-0006.
 
+mod access;
 mod connection;
 mod keyboard;
 mod pending;
 mod shell;
 mod theme;
 
+use access::{AccessSetup, SetupOutcome};
 use connection::Connection;
 use iced::theme::Mode;
 use iced::{Element, Subscription, Task, Theme, window};
@@ -24,6 +26,7 @@ const APP_TITLE: &str = "B75 Configurator";
 struct App {
     theme: ThemeState,
     connection: Connection,
+    access: AccessSetup,
     section: Section,
     pending: Pending,
     /// The window that was asked to close while edits were unsaved; the user is being asked.
@@ -33,7 +36,7 @@ struct App {
 }
 
 /// Everything that can happen in the UI.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Message {
     KeySelected(KeyId),
     CloseRequested(window::Id),
@@ -47,6 +50,11 @@ enum Message {
     ThemeToggled,
     SystemThemeChanged(Mode),
     RescanRequested,
+    SetupRequested,
+    SetupDeclined,
+    SetupConfirmed,
+    SetupFinished(SetupOutcome),
+    SetupDismissed,
 }
 
 impl App {
@@ -55,6 +63,7 @@ impl App {
         let app = Self {
             theme: ThemeState::default(),
             connection: Connection::scan(),
+            access: AccessSetup::default(),
             section: Section::default(),
             pending: Pending::default(),
             closing: None,
@@ -65,10 +74,15 @@ impl App {
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
-        match self.apply(message) {
-            Some(id) => window::close(id),
-            None => Task::none(),
+        let starts_setup =
+            message == Message::SetupConfirmed && self.access == AccessSetup::Confirming;
+        if let Some(id) = self.apply(message) {
+            return window::close(id);
         }
+        if starts_setup {
+            return Task::perform(access::run_setup_in_background(), Message::SetupFinished);
+        }
+        Task::none()
     }
 
     /// Applies a message to the state. Returns the window to close, if the message ends the app.
@@ -95,7 +109,21 @@ impl App {
             Message::SectionSelected(section) => self.section = section,
             Message::ThemeToggled => self.theme.toggle(),
             Message::SystemThemeChanged(mode) => self.theme.set_system(mode),
-            Message::RescanRequested => self.connection = Connection::scan(),
+            Message::RescanRequested => self.rescan(),
+            Message::SetupRequested => self.access.request(),
+            Message::SetupDeclined => self.access.decline(),
+            // The installer itself is started by `update`, which sees the same message.
+            Message::SetupConfirmed => {
+                self.access.confirm();
+            }
+            Message::SetupFinished(outcome) => {
+                let installed = outcome == SetupOutcome::Installed;
+                self.access.finished(outcome);
+                if installed {
+                    self.rescan();
+                }
+            }
+            Message::SetupDismissed => self.access.dismiss_done(),
             Message::CloseRequested(id) => {
                 if self.pending.total() == 0 {
                     return Some(id);
@@ -114,6 +142,12 @@ impl App {
             Message::CloseCancelled => self.closing = None,
         }
         None
+    }
+
+    /// Looks for the keyboard again and lets the access banner react to the result.
+    fn rescan(&mut self) {
+        self.connection = Connection::scan();
+        self.access.connection_changed(&self.connection);
     }
 
     /// Writes the pending edits when the keyboard is there; otherwise keeps them.
@@ -138,6 +172,7 @@ impl App {
         shell::View {
             section: self.section,
             connection: &self.connection,
+            access: &self.access,
             appearance: self.theme.appearance(),
             pending: &self.pending,
             closing: self.closing.is_some(),
@@ -147,6 +182,10 @@ impl App {
             on_select: Message::SectionSelected,
             on_theme_toggle: Message::ThemeToggled,
             on_rescan: Message::RescanRequested,
+            on_setup: Message::SetupRequested,
+            on_setup_decline: Message::SetupDeclined,
+            on_setup_confirm: Message::SetupConfirmed,
+            on_setup_dismiss: Message::SetupDismissed,
             on_discard: Message::DiscardRequested,
             on_apply_all: Message::ApplyAllRequested,
             on_sample_edit: Message::SampleEditMade,
@@ -169,7 +208,7 @@ fn main() -> iced::Result {
 
 #[cfg(test)]
 mod tests {
-    use super::{App, Connection, Message, Mode, Section};
+    use super::{AccessSetup, App, Connection, Message, Mode, Section, SetupOutcome};
     use crate::theme::Appearance;
     use iced::window;
 
@@ -321,5 +360,24 @@ mod tests {
         app.apply(Message::SampleEditMade);
         app.apply(Message::ApplyAllRequested);
         assert_eq!(app.pending.total(), 1);
+    }
+
+    #[test]
+    fn setup_needs_a_confirmation_and_ends_with_the_outcome() {
+        let mut app = App {
+            connection: Connection::NoPermission,
+            ..App::default()
+        };
+        app.apply(Message::SetupConfirmed);
+        assert_eq!(app.access, AccessSetup::Idle);
+        app.apply(Message::SetupRequested);
+        assert_eq!(app.access, AccessSetup::Confirming);
+        app.apply(Message::SetupConfirmed);
+        assert_eq!(app.access, AccessSetup::Waiting);
+        app.apply(Message::SetupFinished(SetupOutcome::Cancelled));
+        assert_eq!(app.access, AccessSetup::Cancelled);
+        app.apply(Message::SetupRequested);
+        app.apply(Message::SetupDeclined);
+        assert_eq!(app.access, AccessSetup::Idle);
     }
 }

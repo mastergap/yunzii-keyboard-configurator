@@ -6,6 +6,7 @@
 use iced::widget::{Space, button, canvas, column, container, row, rule, text};
 use iced::{Element, Fill, Theme};
 
+use crate::access::{self, AccessSetup};
 use crate::connection::Connection;
 use crate::keyboard::{KeyId, KeyMarks, Keyboard};
 use crate::pending::Pending;
@@ -70,6 +71,7 @@ const ACCESS_HINT: &str = "The operating system refuses access to the keyboard."
 pub struct View<'a, Message> {
     pub section: Section,
     pub connection: &'a Connection,
+    pub access: &'a AccessSetup,
     pub appearance: Appearance,
     pub pending: &'a Pending,
     pub closing: bool,
@@ -79,6 +81,10 @@ pub struct View<'a, Message> {
     pub on_select: fn(Section) -> Message,
     pub on_theme_toggle: Message,
     pub on_rescan: Message,
+    pub on_setup: Message,
+    pub on_setup_decline: Message,
+    pub on_setup_confirm: Message,
+    pub on_setup_dismiss: Message,
     pub on_discard: Message,
     pub on_apply_all: Message,
     pub on_sample_edit: Message,
@@ -152,22 +158,99 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
         column![container(bar).padding(12).width(Fill), rule::horizontal(1)].into()
     }
 
-    /// The banner shown while the keyboard is found but cannot be opened (UX 0002, option C).
-    /// Empty in every other state.
+    /// The banner for a keyboard that is found but cannot be opened, and for the setup that fixes
+    /// it (UX 0002, option C). Empty in every other state.
     fn access_banner(&self) -> Element<'a, Message> {
-        if *self.connection != Connection::NoPermission {
-            return Space::new().into();
-        }
+        let needs_access = *self.connection == Connection::NoPermission;
+        let primary = |label: &'a str, message: &Message| {
+            button(label)
+                .style(button::primary)
+                .on_press(message.clone())
+        };
+        let secondary = |label: &'a str, message: &Message| {
+            button(label)
+                .style(button::secondary)
+                .on_press(message.clone())
+        };
+        let ask = || {
+            let mut buttons = row![].spacing(12);
+            if access::CAN_SET_UP {
+                buttons = buttons.push(primary("Set up access", &self.on_setup));
+            }
+            buttons
+        };
+        let headline = "The app can't open your keyboard yet. One-time setup needed.";
+        let (lines, buttons, ok): (Vec<String>, Element<'a, Message>, bool) = match self.access {
+            AccessSetup::Done => (
+                vec!["Access is set up. The keyboard is connected. This was a one-time step.".to_owned()],
+                secondary("Dismiss", &self.on_setup_dismiss).into(),
+                true,
+            ),
+            AccessSetup::Confirming => (
+                vec![
+                    format!(
+                        "Install this rule as {}? It opens only the keyboard's configuration channel (interface 2); typing is not affected. To undo it later, delete that file.",
+                        access::RULE_DESTINATION
+                    ),
+                    access::RULE_TEXT.trim_end().to_owned(),
+                    "Your system asks for your password next. The app never sees it.".to_owned(),
+                ],
+                row![
+                    primary("Install rule", &self.on_setup_confirm),
+                    secondary("Cancel", &self.on_setup_decline)
+                ]
+                .spacing(12)
+                .into(),
+                false,
+            ),
+            AccessSetup::Waiting => (
+                vec!["Waiting for your password… A system window asked for permission to install the rule.".to_owned()],
+                Space::new().into(),
+                false,
+            ),
+            AccessSetup::Replug => (
+                vec!["Almost there. Unplug the keyboard and plug it in again so Linux applies the rule, then press Rescan.".to_owned()],
+                Space::new().into(),
+                false,
+            ),
+            _ if !needs_access => return Space::new().into(),
+            AccessSetup::Cancelled => (
+                vec!["Cancelled, nothing was changed.".to_owned(), headline.to_owned()],
+                ask().into(),
+                false,
+            ),
+            AccessSetup::NoPkexec => (
+                vec![
+                    "No pkexec (polkit) on this system, so the app can't ask for permission by itself.".to_owned(),
+                    ACCESS_HINT.to_owned(),
+                ],
+                Space::new().into(),
+                false,
+            ),
+            AccessSetup::Failed(reason) => (
+                vec!["The rule could not be installed.".to_owned(), reason.clone()],
+                if access::CAN_SET_UP {
+                    primary("Try again", &self.on_setup).into()
+                } else {
+                    Space::new().into()
+                },
+                false,
+            ),
+            AccessSetup::Idle => (
+                vec![headline.to_owned(), ACCESS_HINT.to_owned()],
+                ask().into(),
+                false,
+            ),
+        };
+        let body = column(lines.into_iter().map(|line| text(line).into())).spacing(4);
         container(
-            column![
-                text("The app can't open your keyboard yet. One-time setup needed.").size(16),
-                text(ACCESS_HINT),
-            ]
-            .spacing(4),
+            row![body, Space::new().width(Fill), buttons]
+                .spacing(12)
+                .align_y(iced::Center),
         )
         .padding(12)
         .width(Fill)
-        .style(warning_style)
+        .style(if ok { success_style } else { warning_style })
         .into()
     }
 
@@ -286,6 +369,16 @@ fn warning_style(theme: &Theme) -> container::Style {
     container::Style {
         background: Some(palette.warning.weak.color.into()),
         text_color: Some(palette.warning.weak.text),
+        ..container::Style::default()
+    }
+}
+
+/// Green background for the "access is set up" notice.
+fn success_style(theme: &Theme) -> container::Style {
+    let palette = theme.extended_palette();
+    container::Style {
+        background: Some(palette.success.weak.color.into()),
+        text_color: Some(palette.success.weak.text),
         ..container::Style::default()
     }
 }
