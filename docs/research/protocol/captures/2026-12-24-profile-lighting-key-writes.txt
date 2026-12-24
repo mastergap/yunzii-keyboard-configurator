@@ -33,3 +33,19 @@
 #   after 2a (Wave):       0x87 -> 8704020408fafffa   (before, Color Spring: 870b040411b05603)
 #   after action 3 (combo): 0x89 layer 0 page 5, bytes 20..23 (entry 85) -> 00e00600
 #   after 3 (Reset Key):    the same bytes -> 00004900
+#
+# Action 4: restoring the maintainer's profile 1 afterwards (Light Settings, then Fn Layer Settings)
+# 4a effect Color Spring (clicked): speed UI 2, app colour
+11  070b020408fafffa+ec  -
+# 4b speed UI 2 -> 0
+12  070b040408fafffa+ea  -
+# 4c "Custom Color" clicked (a write on its own, before any colour is picked)
+13  070b040407fafffa+eb  -
+# 4d colour set to RGB 176, 86, 3 (on the page's colour input; the native popup could not be typed into)
+14  070b040407b05603+d5  -
+# 4e Light Play Mode Outward -> Inward
+15  070b040417b05603+c5  -
+# 4f Fn layer, key P: Prtsc, Confirm (profile 0, entry 62)
+16  15003e00000000ac+0046  -
+#   read back afterwards: 0x87 -> 870b040417b05603; 0x90 page 3, bytes 56..59 (entry 62) -> 00460000
+

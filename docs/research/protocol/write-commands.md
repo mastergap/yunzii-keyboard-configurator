@@ -35,7 +35,7 @@ The app's `0x87` read returns the current state and `0x07` writes it, with the s
 | 1 | Effect: `0x04` Wave, `0x0B` Color Spring (others not captured) |
 | 2 | Speed, **inverted**: `4 − UI speed` (UI 2 is `02`, UI 3 is `01`, UI 0 is `04`) |
 | 3 | Brightness, 0 to 4 |
-| 4 | Not understood: `0x08` for Wave; `0x11` and `0x17` seen with Color Spring |
+| 4 | High nibble: play mode (`0` Outward, `1` Inward), seen with Color Spring. Low nibble not understood: `8` for Wave, `7` after picking a colour, and `1` in the keyboard's original state |
 | 5 to 7 | RGB colour; the app writes `fa ff fa` for Wave and `ff 80 00` for the custom colour it shows |
 
 The keyboard's own value before the session was `0b 04 04 11 b0 56 03` (Color Spring, speed 0,
@@ -56,8 +56,25 @@ custom colour and byte 4. A future restore feature must keep the original bytes.
   needed to confirm.
 - "Reset Key" in the app is the same write with the default entry.
 
+## `0x15`: write one Fn-layer key
+
+`15 PP II 00 00 00 00 CC` then the entry at bytes 8 and up, same shape as `0x13`. Seen once: profile
+`00`, entry `0x3E` (62, Fn + P), payload `00 46`, which read back as `00 46 00 00`.
+
+**Single keys are stored differently depending on who wrote them.** The keyboard's own defaults
+(and "Reset Key") use `00 00 UU 00`; a key assigned in the app's combo screen is written as
+`00 UU 00 00` (first slot), and the combo L-Ctrl + C was `00 E0 06 00`. The maintainer's original
+Fn + P was `00 00 46 00` and could not be reproduced byte for byte through the app. Presumably the
+firmware treats both alike; not tested. A decoder must accept both shapes.
+
+## Choosing a custom colour
+
+Clicking "Custom Color" already sends a lighting write (before any colour is picked). The picker is
+Chrome's native colour popup, not page HTML, so automation cannot type in its number fields; its
+number fields sit exactly where the page's "Restore Factory Settings" link is in a window of that size.
+
 ## Not captured
 
-Fn layer writes (`0x90` side), macros, key disabling, the knob function, per-key lighting, and
+Other Fn-layer writes, macros, key disabling, the knob function, per-key lighting, and
 anything that restores or resets the device. The last category is out of scope by rule
 ([capture-procedure.md](capture-procedure.md)).

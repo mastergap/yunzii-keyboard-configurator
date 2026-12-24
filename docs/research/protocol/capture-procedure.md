@@ -24,7 +24,9 @@ window was resized, and the keyboard was reset. When a tool clicks for you:
 
 - Never resize the window or change zoom during a session: the layout moves.
 - Screenshot before every click and keep every target well away from the bottom right corner.
-- If a click needs text input, confirm the field has focus before typing.
+- If a click needs text input, confirm the field has focus before typing. The colour picker is
+  Chrome's native popup: set the page's colour input from script instead of clicking in it, and
+  never click in the row where the picker's number fields overlap the factory link.
 - Do writes by hand, or one change at a time with the maintainer watching.
 
 ## Method: log the WebHID calls in the browser
