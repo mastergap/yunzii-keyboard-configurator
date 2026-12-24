@@ -28,5 +28,5 @@ Statuses: `Open` (options under review), `Decided` (option chosen, ADR linked), 
 | #  | Topic | Status | Decision | ADR |
 | -- | ----- | ------ | -------- | --- |
 | 0001 | [App shell and navigation](0001-app-shell/README.md) | Decided | [final.html](0001-app-shell/final.html): sidebar + inspector, amber accent, unsaved-changes banner | [0006](../adr/0006-app-shell-and-navigation.md) |
-| 0002 | [Linux device access](0002-linux-device-access/README.md) | Open | | |
+| 0002 | [Linux device access](0002-linux-device-access/README.md) | Decided | [option-c.html](0002-linux-device-access/option-c.html): banner under the top bar | [0007](../adr/0007-linux-device-access-setup.md) |
 | —  | (next candidates: key remap view, lighting view, macro editor) | | | |

@@ -1,6 +1,6 @@
 # UX 0002: Linux device access ("Set up keyboard access")
 
-**Status:** Open
+**Status:** Decided (2026-12-24)
 
 ## Problem
 
@@ -48,4 +48,13 @@ files by double-click; they work offline.
 
 ## Decision
 
-_Not decided yet. Use `/ux-decide` after choosing or mixing options._
+**Option C** ([option-c.html](option-c.html)), chosen by the maintainer on 2026-12-24.
+
+- **Why:** it reuses the banner pattern from UX 0001, never blocks the window, and is the
+  cheapest to build in iced.
+- **Tweaks:** none. The mockup is the reference for the seven states (needs setup, waiting,
+  done, replug, cancelled, no `pkexec`, failed), the Details and Manual commands drawers, and the
+  copy of the texts.
+- **Rejected:** A (card over the keyboard) adds a new pattern and hides the layout; B (modal
+  dialog) interrupts the user and needs a focus-trapping overlay in iced.
+- **ADR:** [0007](../../adr/0007-linux-device-access-setup.md).

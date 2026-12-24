@@ -4,7 +4,7 @@
 - **Implementation:** Not started
 - **Date:** 2026-12-24
 - **Supersedes / Superseded by:** —
-- **UX reference:** [UX 0002](../ux/0002-linux-device-access/README.md) (Open: no option chosen yet). Implementation of any UI is blocked until it is Decided.
+- **UX reference:** [UX 0002](../ux/0002-linux-device-access/README.md) (Decided: Option C, banner under the top bar)
 
 ## Context
 
@@ -58,7 +58,7 @@ Combine B, C and A as layers:
 1. **Packages** (B) ship the rule in `/usr/lib/udev/rules.d/` where a package format exists.
 2. **In-app setup** (C) for AppImage/tarball installs:
    - The device layer reports a new state, **found, but no permission**, when the node exists but
-     opening it fails with a permission error. The chip and a setup prompt use it (UI per UX 0002).
+     opening it fails with a permission error. The chip and a setup prompt use it (UI per UX 0002 Option C: an amber banner with Set up access, Details and Manual commands).
    - The user confirms in the app, which shows the exact rule text and target path.
    - The app runs `pkexec` on a bundled helper with **no user-controlled arguments**. The helper
      installs the rule it ships with to `/etc/udev/rules.d/70-yunzii-b75-pro.rules`, runs
@@ -99,7 +99,7 @@ host plus a note.
 ## Implementation plan
 
 - [ ] Device layer: distinguish permission-denied from not-found when opening (unit-tested with a fake opener)
-- [ ] Connection state "found, but no permission" in the app (after UX 0002 is Decided)
+- [ ] Connection state "found, but no permission" in the app (banner, UX 0002 Option C)
 - [ ] Helper script in `packaging/linux/` that installs the bundled rule; shellcheck clean; tested in a temp root
 - [ ] App action: confirm, run `pkexec`, handle cancel/failure/no-`pkexec`, rescan and replug hint
 - [ ] Manual-commands view with Copy
@@ -111,3 +111,4 @@ host plus a note.
 ## Changelog
 
 - 2026-12-24 — Proposed
+- 2026-12-24 — UX 0002 Decided (Option C); references updated
