@@ -7,6 +7,7 @@ use iced::widget::{Space, button, column, container, row, rule, text};
 use iced::{Element, Fill, Theme};
 
 use crate::connection::Connection;
+use crate::pending::Pending;
 use crate::theme::Appearance;
 
 /// Shown in the top bar until profiles are read from the keyboard (ADR-0005).
@@ -17,7 +18,7 @@ const SIDEBAR_WIDTH: f32 = 190.0;
 const INSPECTOR_WIDTH: f32 = 300.0;
 
 /// A place in the sidebar.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Section {
     #[default]
     Keys,
@@ -62,15 +63,19 @@ pub struct View<'a, Message> {
     pub section: Section,
     pub connection: &'a Connection,
     pub appearance: Appearance,
+    pub pending: &'a Pending,
     pub on_select: fn(Section) -> Message,
     pub on_theme_toggle: Message,
     pub on_rescan: Message,
+    pub on_discard: Message,
+    pub on_apply_all: Message,
+    pub on_sample_edit: Message,
 }
 
 impl<'a, Message: Clone + 'a> View<'a, Message> {
     /// The whole window content.
     pub fn build(self) -> Element<'a, Message> {
-        let main = column![self.top_bar(), self.content()]
+        let main = column![self.top_bar(), self.banner(), self.content()]
             .width(Fill)
             .height(Fill);
         row![self.sidebar(), rule::vertical(1), main].into()
@@ -83,7 +88,11 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
             } else {
                 button::text
             };
-            button(text(section.label()))
+            let label = match self.pending.count(section) {
+                0 => section.label().to_owned(),
+                n => format!("{} ● {n} unsaved", section.label()),
+            };
+            button(text(label))
                 .width(Fill)
                 .style(style)
                 .on_press((self.on_select)(section))
@@ -123,6 +132,37 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
         column![container(bar).padding(12).width(Fill), rule::horizontal(1)].into()
     }
 
+    /// The sticky unsaved-changes banner; empty when nothing is pending.
+    fn banner(&self) -> Element<'a, Message> {
+        let Some(summary) = self.pending.banner_text() else {
+            return Space::new().into();
+        };
+        let bar = row![
+            text(summary),
+            Space::new().width(Fill),
+            button("Discard changes")
+                .style(button::secondary)
+                .on_press(self.on_discard.clone()),
+            button("Apply all to keyboard")
+                .style(button::primary)
+                .on_press(self.on_apply_all.clone()),
+        ]
+        .spacing(12)
+        .align_y(iced::Center);
+        container(bar)
+            .padding(12)
+            .width(Fill)
+            .style(|theme: &Theme| {
+                let palette = theme.extended_palette();
+                container::Style {
+                    background: Some(palette.warning.weak.color.into()),
+                    text_color: Some(palette.warning.weak.text),
+                    ..container::Style::default()
+                }
+            })
+            .into()
+    }
+
     fn content(&self) -> Element<'a, Message> {
         let page = |title: &'a str, body: &'a str| {
             container(column![text(title).size(18), text(body)].spacing(8))
@@ -136,8 +176,15 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
         row![
             page("Keyboard", "The keyboard canvas arrives in a later step."),
             rule::vertical(1),
-            container(page("Inspector", "Controls for this section go here."))
-                .width(INSPECTOR_WIDTH),
+            container(column![
+                page("Inspector", "Controls for this section go here."),
+                // Stands in for real controls until each section has its own ADR (ADR-0006).
+                button("Add sample edit")
+                    .style(button::secondary)
+                    .on_press(self.on_sample_edit.clone()),
+            ])
+            .padding(24)
+            .width(INSPECTOR_WIDTH),
         ]
         .into()
     }
