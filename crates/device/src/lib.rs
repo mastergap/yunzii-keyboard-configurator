@@ -7,6 +7,7 @@
 
 mod enumerate;
 mod hid_transport;
+mod keymap;
 mod model;
 mod protocol;
 mod report;
@@ -14,6 +15,9 @@ mod transport;
 
 pub use enumerate::{EnumerationError, enumerate_hid_devices};
 pub use hid_transport::HidApiTransport;
+pub use keymap::{
+    BASE_LAYERS, COLUMNS, KeyAction, KeyTable, KeymapError, ROWS, TableId, read_table,
+};
 pub use model::{DeviceInfo, SelectionError, select_config_interface};
 pub use protocol::build_request;
 pub use report::{FEATURE_REPORT_LEN, Report, ReportError};
