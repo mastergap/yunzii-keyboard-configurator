@@ -1,7 +1,7 @@
 # 0006. App shell and navigation
 
 - **Status:** Accepted
-- **Implementation:** In progress
+- **Implementation:** Implemented
 - **Date:** 2026-12-16
 - **Supersedes / Superseded by:** —
 - **UX reference:** [UX 0001: App shell and navigation](../ux/0001-app-shell/README.md) (Decided;
@@ -94,7 +94,7 @@ Option A, implemented in `crates/app` with small modules:
       sections, placeholder section content
 - [x] `pending` state and unsaved-changes banner, sidebar dots, Apply/Discard messages
       (unit-tested with pure state)
-- [ ] Keyboard canvas widget (75% + knob, selection, states) with layout tests
+- [x] Keyboard canvas widget (75% + knob, selection, states) with layout tests
 - [x] Close-window and disconnect guards
 - [x] Hook the device connection state into the top bar (after ADR-0005 transport exists)
 
@@ -108,3 +108,4 @@ Option A, implemented in `crates/app` with small modules:
 - 2026-12-24 — Shell layout: sidebar with the six sections, top bar (static profile, connection chip, rescan, theme toggle) and placeholder stage/inspector and full-page content
 - 2026-12-24 — `pending` state, sticky banner, sidebar markers (dot, count and text) and Discard/Apply all messages. An "Add sample edit" button stands in for real section controls; Apply currently only clears state because no section writes to the keyboard yet
 - 2026-12-24 — Close-window guard (the window no longer closes on request; with unsaved edits the banner becomes an Apply and close / Discard and close / Cancel prompt) and disconnect guard (edits kept, Apply disabled with an explanation while the keyboard is gone; connection is refreshed by Rescan until hotplug detection exists)
+- 2026-12-24 — Keyboard canvas widget: 75% layout plus knob as pure layout data with hit-testing tests, drawn with iced's `canvas` feature (adds `lyon*` and `float_next_after`, all MIT or MIT/Apache-2.0); selection, modified, disabled and system-key states. Not done: per-key colour bar for lighting modes (needs lighting data, comes with its section ADR) and keyboard-only key navigation (iced canvas has no focus support; to revisit per iced release). Modified markers come from the placeholder sample edit and disabled markers have no source until the keymap ADR. All checklist items done: Implemented
