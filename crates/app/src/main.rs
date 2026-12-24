@@ -9,7 +9,7 @@ mod theme;
 
 use connection::Connection;
 use iced::theme::Mode;
-use iced::{Element, Subscription, Task, Theme};
+use iced::{Element, Subscription, Task, Theme, window};
 use pending::Pending;
 use shell::Section;
 use theme::ThemeState;
@@ -24,11 +24,17 @@ struct App {
     connection: Connection,
     section: Section,
     pending: Pending,
+    /// The window that was asked to close while edits were unsaved; the user is being asked.
+    closing: Option<window::Id>,
 }
 
 /// Everything that can happen in the UI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Message {
+    CloseRequested(window::Id),
+    CloseApplyRequested,
+    CloseDiscardRequested,
+    CloseCancelled,
     SampleEditMade,
     DiscardRequested,
     ApplyAllRequested,
@@ -46,19 +52,55 @@ impl App {
             connection: Connection::scan(),
             section: Section::default(),
             pending: Pending::default(),
+            closing: None,
         };
         (app, iced::system::theme().map(Message::SystemThemeChanged))
     }
 
-    fn update(&mut self, message: Message) {
+    fn update(&mut self, message: Message) -> Task<Message> {
+        match self.apply(message) {
+            Some(id) => window::close(id),
+            None => Task::none(),
+        }
+    }
+
+    /// Applies a message to the state. Returns the window to close, if the message ends the app.
+    ///
+    /// Writing to the keyboard needs a connected keyboard: Apply is ignored without one and the
+    /// edits stay pending (ADR-0006).
+    fn apply(&mut self, message: Message) -> Option<window::Id> {
         match message {
             Message::SampleEditMade => self.pending.record_edit(self.section),
+            Message::DiscardRequested => self.pending.clear_all(),
             // No section writes to the keyboard yet, so applying only forgets the pending edits.
-            Message::DiscardRequested | Message::ApplyAllRequested => self.pending.clear_all(),
+            Message::ApplyAllRequested => self.apply_pending(),
             Message::SectionSelected(section) => self.section = section,
             Message::ThemeToggled => self.theme.toggle(),
             Message::SystemThemeChanged(mode) => self.theme.set_system(mode),
             Message::RescanRequested => self.connection = Connection::scan(),
+            Message::CloseRequested(id) => {
+                if self.pending.total() == 0 {
+                    return Some(id);
+                }
+                self.closing = Some(id);
+            }
+            Message::CloseApplyRequested => {
+                self.apply_pending();
+                return self.closing.take_if(|_| self.pending.total() == 0);
+            }
+            Message::CloseDiscardRequested => {
+                self.pending.clear_all();
+                return self.closing.take();
+            }
+            Message::CloseCancelled => self.closing = None,
+        }
+        None
+    }
+
+    /// Writes the pending edits when the keyboard is there; otherwise keeps them.
+    fn apply_pending(&mut self) {
+        if self.connection.is_detected() {
+            self.pending.clear_all();
         }
     }
 
@@ -67,7 +109,10 @@ impl App {
     }
 
     fn subscription(_state: &Self) -> Subscription<Message> {
-        iced::system::theme_changes().map(Message::SystemThemeChanged)
+        Subscription::batch([
+            iced::system::theme_changes().map(Message::SystemThemeChanged),
+            window::close_requests().map(Message::CloseRequested),
+        ])
     }
 
     fn view(&self) -> Element<'_, Message> {
@@ -76,12 +121,16 @@ impl App {
             connection: &self.connection,
             appearance: self.theme.appearance(),
             pending: &self.pending,
+            closing: self.closing.is_some(),
             on_select: Message::SectionSelected,
             on_theme_toggle: Message::ThemeToggled,
             on_rescan: Message::RescanRequested,
             on_discard: Message::DiscardRequested,
             on_apply_all: Message::ApplyAllRequested,
             on_sample_edit: Message::SampleEditMade,
+            on_close_apply: Message::CloseApplyRequested,
+            on_close_discard: Message::CloseDiscardRequested,
+            on_close_cancel: Message::CloseCancelled,
         }
         .build()
     }
@@ -92,6 +141,7 @@ fn main() -> iced::Result {
         .title(APP_TITLE)
         .theme(App::theme)
         .subscription(App::subscription)
+        .exit_on_close_request(false)
         .run()
 }
 
@@ -99,33 +149,41 @@ fn main() -> iced::Result {
 mod tests {
     use super::{App, Connection, Message, Mode, Section};
     use crate::theme::Appearance;
+    use iced::window;
+
+    fn connected_app() -> App {
+        App {
+            connection: Connection::Detected,
+            ..App::default()
+        }
+    }
 
     #[test]
     fn theme_toggle_switches_between_light_and_dark() {
         let mut app = App::default();
         assert_eq!(app.theme.appearance(), Appearance::Light);
-        app.update(Message::ThemeToggled);
+        app.apply(Message::ThemeToggled);
         assert_eq!(app.theme.appearance(), Appearance::Dark);
-        app.update(Message::ThemeToggled);
+        app.apply(Message::ThemeToggled);
         assert_eq!(app.theme.appearance(), Appearance::Light);
     }
 
     #[test]
     fn os_theme_changes_are_followed_until_the_user_toggles() {
         let mut app = App::default();
-        app.update(Message::SystemThemeChanged(Mode::Dark));
+        app.apply(Message::SystemThemeChanged(Mode::Dark));
         assert_eq!(app.theme.appearance(), Appearance::Dark);
-        app.update(Message::ThemeToggled);
-        app.update(Message::SystemThemeChanged(Mode::Dark));
+        app.apply(Message::ThemeToggled);
+        app.apply(Message::SystemThemeChanged(Mode::Dark));
         assert_eq!(app.theme.appearance(), Appearance::Light);
     }
 
     #[test]
     fn rescan_replaces_the_connection_state_without_touching_the_theme() {
         let mut app = App::default();
-        app.update(Message::ThemeToggled);
+        app.apply(Message::ThemeToggled);
         app.connection = Connection::Multiple;
-        app.update(Message::RescanRequested);
+        app.apply(Message::RescanRequested);
         assert_ne!(app.connection, Connection::Multiple);
         assert_eq!(app.theme.appearance(), Appearance::Dark);
     }
@@ -134,8 +192,8 @@ mod tests {
     fn selecting_a_section_switches_the_content_and_keeps_the_theme() {
         let mut app = App::default();
         assert_eq!(app.section, Section::Keys);
-        app.update(Message::ThemeToggled);
-        app.update(Message::SectionSelected(Section::Macros));
+        app.apply(Message::ThemeToggled);
+        app.apply(Message::SectionSelected(Section::Macros));
         assert_eq!(app.section, Section::Macros);
         assert_eq!(app.theme.appearance(), Appearance::Dark);
     }
@@ -143,10 +201,10 @@ mod tests {
     #[test]
     fn switching_sections_keeps_pending_edits() {
         let mut app = App::default();
-        app.update(Message::SampleEditMade);
-        app.update(Message::SectionSelected(Section::Lighting));
-        app.update(Message::SampleEditMade);
-        app.update(Message::SectionSelected(Section::Keys));
+        app.apply(Message::SampleEditMade);
+        app.apply(Message::SectionSelected(Section::Lighting));
+        app.apply(Message::SampleEditMade);
+        app.apply(Message::SectionSelected(Section::Keys));
         assert_eq!(app.pending.count(Section::Keys), 1);
         assert_eq!(app.pending.count(Section::Lighting), 1);
     }
@@ -154,13 +212,68 @@ mod tests {
     #[test]
     fn discard_and_apply_all_clear_the_pending_edits() {
         for message in [Message::DiscardRequested, Message::ApplyAllRequested] {
-            let mut app = App::default();
-            app.update(Message::SampleEditMade);
-            app.update(Message::SectionSelected(Section::Settings));
-            app.update(Message::SampleEditMade);
+            let mut app = connected_app();
+            app.apply(Message::SampleEditMade);
+            app.apply(Message::SectionSelected(Section::Settings));
+            app.apply(Message::SampleEditMade);
             assert_eq!(app.pending.total(), 2);
-            app.update(message);
+            app.apply(message);
             assert_eq!(app.pending.total(), 0);
         }
+    }
+
+    #[test]
+    fn closing_a_clean_window_closes_it() {
+        let mut app = App::default();
+        let id = window::Id::unique();
+        assert_eq!(app.apply(Message::CloseRequested(id)), Some(id));
+    }
+
+    #[test]
+    fn closing_with_unsaved_edits_asks_first_and_cancel_keeps_everything() {
+        let mut app = App::default();
+        let id = window::Id::unique();
+        app.apply(Message::SampleEditMade);
+        assert_eq!(app.apply(Message::CloseRequested(id)), None);
+        assert_eq!(app.closing, Some(id));
+        assert_eq!(app.apply(Message::CloseCancelled), None);
+        assert_eq!(app.closing, None);
+        assert_eq!(app.pending.total(), 1);
+    }
+
+    #[test]
+    fn discard_and_close_forgets_the_edits_and_closes() {
+        let mut app = App::default();
+        let id = window::Id::unique();
+        app.apply(Message::SampleEditMade);
+        app.apply(Message::CloseRequested(id));
+        assert_eq!(app.apply(Message::CloseDiscardRequested), Some(id));
+        assert_eq!(app.pending.total(), 0);
+    }
+
+    #[test]
+    fn apply_and_close_works_only_with_the_keyboard_connected() {
+        let mut app = App::default();
+        let id = window::Id::unique();
+        app.apply(Message::SampleEditMade);
+        app.apply(Message::CloseRequested(id));
+        assert_eq!(app.apply(Message::CloseApplyRequested), None);
+        assert_eq!(app.pending.total(), 1);
+        assert_eq!(app.closing, Some(id));
+        app.connection = Connection::Detected;
+        assert_eq!(app.apply(Message::CloseApplyRequested), Some(id));
+        assert_eq!(app.pending.total(), 0);
+    }
+
+    #[test]
+    fn a_disconnected_keyboard_keeps_the_edits_and_blocks_apply() {
+        let mut app = connected_app();
+        app.apply(Message::SampleEditMade);
+        app.connection = Connection::NotFound;
+        app.apply(Message::ApplyAllRequested);
+        assert_eq!(app.pending.total(), 1);
+        app.connection = Connection::Detected;
+        app.apply(Message::ApplyAllRequested);
+        assert_eq!(app.pending.total(), 0);
     }
 }

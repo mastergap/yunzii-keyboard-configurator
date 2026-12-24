@@ -95,7 +95,7 @@ Option A, implemented in `crates/app` with small modules:
 - [x] `pending` state and unsaved-changes banner, sidebar dots, Apply/Discard messages
       (unit-tested with pure state)
 - [ ] Keyboard canvas widget (75% + knob, selection, states) with layout tests
-- [ ] Close-window and disconnect guards
+- [x] Close-window and disconnect guards
 - [x] Hook the device connection state into the top bar (after ADR-0005 transport exists)
 
 ## Changelog
@@ -107,3 +107,4 @@ Option A, implemented in `crates/app` with small modules:
 - 2026-12-17 — Theme module: amber palette, OS theme following (`iced::system`) with a manual override, WCAG AA contrast tests on iced's derived palette. Light accent adjusted to `#983806` for the test to pass
 - 2026-12-24 — Shell layout: sidebar with the six sections, top bar (static profile, connection chip, rescan, theme toggle) and placeholder stage/inspector and full-page content
 - 2026-12-24 — `pending` state, sticky banner, sidebar markers (dot, count and text) and Discard/Apply all messages. An "Add sample edit" button stands in for real section controls; Apply currently only clears state because no section writes to the keyboard yet
+- 2026-12-24 — Close-window guard (the window no longer closes on request; with unsaved edits the banner becomes an Apply and close / Discard and close / Cancel prompt) and disconnect guard (edits kept, Apply disabled with an explanation while the keyboard is gone; connection is refreshed by Rescan until hotplug detection exists)
