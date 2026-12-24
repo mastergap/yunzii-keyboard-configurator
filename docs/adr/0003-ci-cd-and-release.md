@@ -76,3 +76,4 @@ needs paid certificates and secrets handling.
 - 2026-12-16 — Proposed
 - 2026-12-17 — Accepted by the maintainer (confirmed in session; status recorded here)
 - 2026-12-17 — `ci.yml` (fmt + cargo-deny on Linux; clippy + test on Linux, macOS, Windows) and Dependabot for cargo added. Third-party actions: only `actions/cache` (first-party, SHA-pinned); `cargo-deny` is installed from its release with a verified checksum
+- 2026-12-24 — macOS leaves the pull-request checks (runner queue times of 10+ minutes made it unusable as a merge gate). It still runs on pushes to `main`, nightly and on demand, and Linux and Windows stay required on PRs. Only the CI trigger changes; the three-OS matrix decision stands.
