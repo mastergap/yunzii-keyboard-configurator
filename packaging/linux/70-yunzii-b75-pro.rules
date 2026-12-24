@@ -1,3 +1,13 @@
-# Let the logged-in user talk to the Yunzii B75 Pro over hidraw (no root needed).
-# Scoped to this keyboard only: USB vendor 3151, product 4015 (wired mode).
-SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3151", ATTRS{idProduct}=="4015", TAG+="uaccess"
+# Let the logged-in user talk to the Yunzii B75 Pro's configuration channel over hidraw (no root).
+#
+# Scope: USB vendor 3151, product 4015 (wired mode), and only interface 2, the vendor-defined
+# configuration interface (usage page 0xFFFF). The typing interfaces (0 and 1) are NOT opened up:
+# granting them would let any program of the logged-in user read raw keystrokes.
+#
+# All ATTRS keys of one rule must match on the same parent device, and the vendor/product IDs live
+# on the USB device while the interface number lives on the interface below it, so this takes two
+# rules: the first marks the event, the second matches the interface.
+SUBSYSTEM!="hidraw", GOTO="yunzii_b75_pro_end"
+ATTRS{idVendor}=="3151", ATTRS{idProduct}=="4015", ENV{.YUNZII_B75_PRO}="1"
+ENV{.YUNZII_B75_PRO}=="1", ATTRS{bInterfaceNumber}=="02", TAG+="uaccess"
+LABEL="yunzii_b75_pro_end"

@@ -2,7 +2,7 @@
 
 On Linux the configurator reads and writes the keyboard through `/dev/hidraw*`, which is
 root-only by default. Install the udev rule once so your normal user can access **only** the
-Yunzii B75 Pro (USB `3151:4015`):
+Yunzii B75 Pro's configuration channel (USB `3151:4015`, interface 2):
 
 ```sh
 sudo install -m 0644 packaging/linux/70-yunzii-b75-pro.rules /etc/udev/rules.d/
@@ -14,5 +14,14 @@ Then unplug and replug the keyboard. The rule uses the `uaccess` tag, so access 
 user logged in at the console (systemd-logind); no group membership is needed.
 
 To remove it: delete `/etc/udev/rules.d/70-yunzii-b75-pro.rules` and reload the rules.
+
+The rule opens up **only interface 2**, the vendor-defined configuration channel. The keyboard's
+typing interfaces (0 and 1) stay as they are: granting them would let any program you run read your
+raw keystrokes.
+
+To check the rule without installing it (no root, nothing on the system changes), run
+`packaging/linux/check-udev-rule.sh`. It verifies the syntax and, with a keyboard plugged in, shows
+which of its hidraw nodes would be tagged. Other software can still grant more on your machine:
+for example OpenRGB's own udev rules also match `3151:4015` and open every interface.
 
 The 2.4G dongle and Bluetooth modes have different identifiers and are not covered.
