@@ -3,10 +3,11 @@
 //! The shell knows nothing about the device protocol. It receives plain values and builds
 //! messages through the callbacks it is given, so it stays testable and reusable by every section.
 
-use iced::widget::{Space, button, column, container, row, rule, text};
+use iced::widget::{Space, button, canvas, column, container, row, rule, text};
 use iced::{Element, Fill, Theme};
 
 use crate::connection::Connection;
+use crate::keyboard::{KeyId, KeyMarks, Keyboard};
 use crate::pending::Pending;
 use crate::theme::Appearance;
 
@@ -65,6 +66,9 @@ pub struct View<'a, Message> {
     pub appearance: Appearance,
     pub pending: &'a Pending,
     pub closing: bool,
+    pub selected_key: Option<KeyId>,
+    pub marks: &'a KeyMarks,
+    pub on_key_select: fn(KeyId) -> Message,
     pub on_select: fn(Section) -> Message,
     pub on_theme_toggle: Message,
     pub on_rescan: Message,
@@ -202,6 +206,13 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
             .into()
     }
 
+    fn selected_key_text(&self) -> String {
+        match self.selected_key {
+            Some(id) => format!("Selected key: {id}"),
+            None => "Select a key on the keyboard.".to_owned(),
+        }
+    }
+
     fn content(&self) -> Element<'a, Message> {
         let page = |title: &'a str, body: &'a str| {
             container(column![text(title).size(18), text(body)].spacing(8))
@@ -213,10 +224,26 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
             return page(self.section.label(), "This page arrives with its own ADR.").into();
         }
         row![
-            page("Keyboard", "The keyboard canvas arrives in a later step."),
+            container(
+                canvas(Keyboard {
+                    selected: self.selected_key,
+                    marks: self.marks,
+                    on_select: self.on_key_select,
+                })
+                .width(Fill)
+                .height(Fill)
+            )
+            .padding(24)
+            .width(Fill)
+            .height(Fill),
             rule::vertical(1),
             container(column![
-                page("Inspector", "Controls for this section go here."),
+                column![
+                    text("Inspector").size(18),
+                    text(self.selected_key_text()),
+                    text("Controls for this section go here."),
+                ]
+                .spacing(8),
                 // Stands in for real controls until each section has its own ADR (ADR-0006).
                 button("Add sample edit")
                     .style(button::secondary)

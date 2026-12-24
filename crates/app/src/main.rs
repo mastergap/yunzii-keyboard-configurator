@@ -3,6 +3,7 @@
 //! The shell (sidebar, inspector, banner) is built up step by step, see ADR-0006.
 
 mod connection;
+mod keyboard;
 mod pending;
 mod shell;
 mod theme;
@@ -10,6 +11,7 @@ mod theme;
 use connection::Connection;
 use iced::theme::Mode;
 use iced::{Element, Subscription, Task, Theme, window};
+use keyboard::{KeyId, KeyMarks};
 use pending::Pending;
 use shell::Section;
 use theme::ThemeState;
@@ -26,11 +28,14 @@ struct App {
     pending: Pending,
     /// The window that was asked to close while edits were unsaved; the user is being asked.
     closing: Option<window::Id>,
+    selected_key: Option<KeyId>,
+    key_marks: KeyMarks,
 }
 
 /// Everything that can happen in the UI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Message {
+    KeySelected(KeyId),
     CloseRequested(window::Id),
     CloseApplyRequested,
     CloseDiscardRequested,
@@ -53,6 +58,8 @@ impl App {
             section: Section::default(),
             pending: Pending::default(),
             closing: None,
+            selected_key: None,
+            key_marks: KeyMarks::default(),
         };
         (app, iced::system::theme().map(Message::SystemThemeChanged))
     }
@@ -70,8 +77,19 @@ impl App {
     /// edits stay pending (ADR-0006).
     fn apply(&mut self, message: Message) -> Option<window::Id> {
         match message {
-            Message::SampleEditMade => self.pending.record_edit(self.section),
-            Message::DiscardRequested => self.pending.clear_all(),
+            Message::KeySelected(id) => self.selected_key = Some(id),
+            // Stands in for real edits until the keymap sections exist (ADR-0006): the edit
+            // changes the selected key, and discarding takes the marker away again.
+            Message::SampleEditMade => {
+                self.pending.record_edit(self.section);
+                if let Some(id) = self.selected_key {
+                    self.key_marks.mark_modified(id);
+                }
+            }
+            Message::DiscardRequested => {
+                self.pending.clear_all();
+                self.key_marks.clear_modified();
+            }
             // No section writes to the keyboard yet, so applying only forgets the pending edits.
             Message::ApplyAllRequested => self.apply_pending(),
             Message::SectionSelected(section) => self.section = section,
@@ -90,6 +108,7 @@ impl App {
             }
             Message::CloseDiscardRequested => {
                 self.pending.clear_all();
+                self.key_marks.clear_modified();
                 return self.closing.take();
             }
             Message::CloseCancelled => self.closing = None,
@@ -122,6 +141,9 @@ impl App {
             appearance: self.theme.appearance(),
             pending: &self.pending,
             closing: self.closing.is_some(),
+            selected_key: self.selected_key,
+            marks: &self.key_marks,
+            on_key_select: Message::KeySelected,
             on_select: Message::SectionSelected,
             on_theme_toggle: Message::ThemeToggled,
             on_rescan: Message::RescanRequested,
@@ -275,5 +297,18 @@ mod tests {
         app.connection = Connection::Detected;
         app.apply(Message::ApplyAllRequested);
         assert_eq!(app.pending.total(), 0);
+    }
+
+    #[test]
+    fn selecting_a_key_marks_it_and_a_sample_edit_flags_it_until_discarded() {
+        let mut app = App::default();
+        app.apply(Message::KeySelected("Q"));
+        app.apply(Message::SectionSelected(Section::Lighting));
+        assert_eq!(app.selected_key, Some("Q"));
+        app.apply(Message::SampleEditMade);
+        assert!(app.key_marks.is_modified("Q"));
+        app.apply(Message::DiscardRequested);
+        assert!(!app.key_marks.is_modified("Q"));
+        assert_eq!(app.selected_key, Some("Q"));
     }
 }
