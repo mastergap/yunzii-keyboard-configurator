@@ -92,7 +92,7 @@ Option A, implemented in `crates/app` with small modules:
       palette contrast (WCAG AA) on the key text/background pairs
 - [x] Shell layout: sidebar, top bar (static device chip and profile), content switching between
       sections, placeholder section content
-- [ ] `pending` state and unsaved-changes banner, sidebar dots, Apply/Discard messages
+- [x] `pending` state and unsaved-changes banner, sidebar dots, Apply/Discard messages
       (unit-tested with pure state)
 - [ ] Keyboard canvas widget (75% + knob, selection, states) with layout tests
 - [ ] Close-window and disconnect guards
@@ -106,3 +106,4 @@ Option A, implemented in `crates/app` with small modules:
 - 2026-12-17 — Connection state (detected / not found / several / HID error) with Rescan shown in the window; it moves into the top-bar chip once the shell layout exists
 - 2026-12-17 — Theme module: amber palette, OS theme following (`iced::system`) with a manual override, WCAG AA contrast tests on iced's derived palette. Light accent adjusted to `#983806` for the test to pass
 - 2026-12-24 — Shell layout: sidebar with the six sections, top bar (static profile, connection chip, rescan, theme toggle) and placeholder stage/inspector and full-page content
+- 2026-12-24 — `pending` state, sticky banner, sidebar markers (dot, count and text) and Discard/Apply all messages. An "Add sample edit" button stands in for real section controls; Apply currently only clears state because no section writes to the keyboard yet
