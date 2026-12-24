@@ -60,9 +60,9 @@ equals the capture. It is read-only. Not verified on macOS or Windows.
 
 ## Open questions
 
-- What base tables 0 to 2 are, and which one is "profile 1" in the vendor app.
+- Whether base table `N` really is Profile `N + 1` for tables 1 and 2: confirmed for table 0 by a key write (see [write-commands.md](write-commands.md)).
 - The meaning of the `0A`, `0D` and `0E` function entries (needs captures of assigning Fn,
   knob and lighting functions in the vendor app).
-- How a key combination (up to three keys) and a macro assignment are encoded.
+- How a three-key combination and a macro assignment are encoded. A two-key combo (L-Ctrl + C) is stored as `00 E0 06 00`.
 - Whether the `0x85` / `0x86` bracket is required for reads.
 - All write commands. Not captured, and not to be guessed.

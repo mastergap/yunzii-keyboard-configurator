@@ -39,7 +39,7 @@ The checksum rule held for all 47 captured requests (verified when the capture f
 | `0x85` | no params | exact echo | handshake or "enter configuration" |
 | `0x89` | layer `0..2` × page `0..7` (24 requests) | 64-byte pages; pages 6 and 7 are all zero | keymap read: pages 0 to 5 carry data |
 | `0x90` | page `0..7`, read twice (16 requests) | pages 0 to 5 carry data, 6 and 7 are zero | a second table (Fn layer or macro data) |
-| `0x87` | no params | `87 0b 04 04 11 b0 56 03` | version or device info |
+| `0x87` | no params | `87 0b 04 04 11 b0 56 03` | **lighting state** (effect, speed, brightness, colour): see [write-commands.md](write-commands.md) |
 | `0x88` | no params | `88 04 02 04 00 ff ff ff` | device info or lighting state |
 | `0x92` | no params | `92 78 00 78 00 90 06 90 06` | possibly timers (two values `0x0078`, two `0x0690`) |
 | `0x97` | no params | `97 01 00 …` | unknown flag |
@@ -56,10 +56,11 @@ Decoded in [keymap-tables.md](keymap-tables.md): 16 × 6 matrix, 4-byte entries,
 
 - What base tables 0 to 2 are, and the firmware-function entries (see keymap-tables.md). `0x90`
   is the Fn layer table; why the app reads it twice is unknown.
-- Meaning of `0x87`, `0x88`, `0x91`, `0x92`, `0x97` responses; where the firmware string
+- Meaning of `0x88`, `0x91`, `0x92`, `0x97` responses; where the firmware string
   (`ID1882_V103`) comes from.
-- Write commands (not captured, and not to be guessed): capture a single, deliberate
-  assignment change on a test key with the maintainer, with read-before and read-after.
+- More write commands (Fn layer, macros, knob, per-key lighting): only with the maintainer's
+  consent, one change at a time. Profile, lighting and one key write are in
+  [write-commands.md](write-commands.md).
 - Whether the response carries a checksum.
 
 ## Verification on hardware
