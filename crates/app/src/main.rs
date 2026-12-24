@@ -3,14 +3,14 @@
 //! The shell (sidebar, inspector, banner) is built up step by step, see ADR-0006.
 
 mod connection;
+mod shell;
 mod theme;
 
 use connection::Connection;
 use iced::theme::Mode;
-use iced::widget::{button, column, container, row, text};
-use iced::{Element, Fill, Subscription, Task, Theme};
-use theme::{Appearance, ThemeState};
-use yunzii_device::SUPPORTED_DEVICE_NAME;
+use iced::{Element, Subscription, Task, Theme};
+use shell::Section;
+use theme::ThemeState;
 
 /// Window and application title.
 const APP_TITLE: &str = "B75 Configurator";
@@ -20,11 +20,13 @@ const APP_TITLE: &str = "B75 Configurator";
 struct App {
     theme: ThemeState,
     connection: Connection,
+    section: Section,
 }
 
 /// Everything that can happen in the UI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Message {
+    SectionSelected(Section),
     ThemeToggled,
     SystemThemeChanged(Mode),
     RescanRequested,
@@ -36,12 +38,14 @@ impl App {
         let app = Self {
             theme: ThemeState::default(),
             connection: Connection::scan(),
+            section: Section::default(),
         };
         (app, iced::system::theme().map(Message::SystemThemeChanged))
     }
 
     fn update(&mut self, message: Message) {
         match message {
+            Message::SectionSelected(section) => self.section = section,
             Message::ThemeToggled => self.theme.toggle(),
             Message::SystemThemeChanged(mode) => self.theme.set_system(mode),
             Message::RescanRequested => self.connection = Connection::scan(),
@@ -57,34 +61,15 @@ impl App {
     }
 
     fn view(&self) -> Element<'_, Message> {
-        let toggle = button(match self.theme.appearance() {
-            Appearance::Light => "Dark theme",
-            Appearance::Dark => "Light theme",
-        })
-        .on_press(Message::ThemeToggled);
-        let status = row![
-            text(if self.connection.is_detected() {
-                "●"
-            } else {
-                "○"
-            }),
-            text(self.connection.label()),
-            button("Rescan").on_press(Message::RescanRequested),
-        ]
-        .spacing(8);
-        container(
-            column![
-                text(format!("{APP_TITLE} for {SUPPORTED_DEVICE_NAME}")).size(24),
-                text("Unofficial, offline."),
-                status,
-                toggle,
-            ]
-            .spacing(12),
-        )
-        .padding(24)
-        .width(Fill)
-        .height(Fill)
-        .into()
+        shell::View {
+            section: self.section,
+            connection: &self.connection,
+            appearance: self.theme.appearance(),
+            on_select: Message::SectionSelected,
+            on_theme_toggle: Message::ThemeToggled,
+            on_rescan: Message::RescanRequested,
+        }
+        .build()
     }
 }
 
@@ -98,7 +83,8 @@ fn main() -> iced::Result {
 
 #[cfg(test)]
 mod tests {
-    use super::{App, Appearance, Connection, Message, Mode};
+    use super::{App, Connection, Message, Mode, Section};
+    use crate::theme::Appearance;
 
     #[test]
     fn theme_toggle_switches_between_light_and_dark() {
@@ -127,6 +113,16 @@ mod tests {
         app.connection = Connection::Multiple;
         app.update(Message::RescanRequested);
         assert_ne!(app.connection, Connection::Multiple);
+        assert_eq!(app.theme.appearance(), Appearance::Dark);
+    }
+
+    #[test]
+    fn selecting_a_section_switches_the_content_and_keeps_the_theme() {
+        let mut app = App::default();
+        assert_eq!(app.section, Section::Keys);
+        app.update(Message::ThemeToggled);
+        app.update(Message::SectionSelected(Section::Macros));
+        assert_eq!(app.section, Section::Macros);
         assert_eq!(app.theme.appearance(), Appearance::Dark);
     }
 }

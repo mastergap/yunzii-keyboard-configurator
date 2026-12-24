@@ -90,7 +90,7 @@ Option A, implemented in `crates/app` with small modules:
       footprint, and a `cargo-deny` allow-list update
 - [x] Theme module (light/dark palettes, OS theme detection, manual toggle) with tests for
       palette contrast (WCAG AA) on the key text/background pairs
-- [ ] Shell layout: sidebar, top bar (static device chip and profile), content switching between
+- [x] Shell layout: sidebar, top bar (static device chip and profile), content switching between
       sections, placeholder section content
 - [ ] `pending` state and unsaved-changes banner, sidebar dots, Apply/Discard messages
       (unit-tested with pure state)
@@ -105,3 +105,4 @@ Option A, implemented in `crates/app` with small modules:
 - 2026-12-17 — `iced` 0.14.0 (pinned with `=`) added with a minimal window and theme toggle; `deny.toml` added. Justification: the stack chosen in ADR-0002; MIT licence; maintained (System76 COSMIC). Tree is permissive-licensed (MIT/Apache/BSD/Zlib/Unicode/ISC, plus BSL-1.0 and CC0-1.0 via Windows clipboard and WGSL parsing crates).
 - 2026-12-17 — Connection state (detected / not found / several / HID error) with Rescan shown in the window; it moves into the top-bar chip once the shell layout exists
 - 2026-12-17 — Theme module: amber palette, OS theme following (`iced::system`) with a manual override, WCAG AA contrast tests on iced's derived palette. Light accent adjusted to `#983806` for the test to pass
+- 2026-12-24 — Shell layout: sidebar with the six sections, top bar (static profile, connection chip, rescan, theme toggle) and placeholder stage/inspector and full-page content
