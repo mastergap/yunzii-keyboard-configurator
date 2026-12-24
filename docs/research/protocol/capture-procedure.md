@@ -8,10 +8,24 @@ How protocol captures are made (ADR-0005). Captures live in [captures/](captures
 2. **Read-only first.** Use controls that read ("Read Device Configuration", switching views).
    Do not press Confirm, Reset Key, Write, Restore Factory Settings or anything under firmware
    upgrade. Never capture, document or replay firmware, bootloader or factory-reset traffic.
+   Write captures (a profile, a lighting value, one key) need the maintainer's explicit consent,
+   one change at a time, each undone afterwards; see
+   [write-commands.md](write-commands.md).
 3. One capture per user action. Write the action next to the bytes.
 4. Never type real text (passwords, messages) while a capture runs. Key presses may appear in
    input reports.
 5. Before committing, run the scrubbing checklist below.
+
+## Driving the vendor app safely
+
+The vendor app has a "Restore Factory Settings" link in the bottom right corner of every page and
+it acts **without a confirmation dialog**. On 2026-12-24 an automated click landed on it after the
+window was resized, and the keyboard was reset. When a tool clicks for you:
+
+- Never resize the window or change zoom during a session: the layout moves.
+- Screenshot before every click and keep every target well away from the bottom right corner.
+- If a click needs text input, confirm the field has focus before typing.
+- Do writes by hand, or one change at a time with the maintainer watching.
 
 ## Method: log the WebHID calls in the browser
 
