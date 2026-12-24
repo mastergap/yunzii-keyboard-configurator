@@ -64,12 +64,16 @@ pub struct View<'a, Message> {
     pub connection: &'a Connection,
     pub appearance: Appearance,
     pub pending: &'a Pending,
+    pub closing: bool,
     pub on_select: fn(Section) -> Message,
     pub on_theme_toggle: Message,
     pub on_rescan: Message,
     pub on_discard: Message,
     pub on_apply_all: Message,
     pub on_sample_edit: Message,
+    pub on_close_apply: Message,
+    pub on_close_discard: Message,
+    pub on_close_cancel: Message,
 }
 
 impl<'a, Message: Clone + 'a> View<'a, Message> {
@@ -132,24 +136,59 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
         column![container(bar).padding(12).width(Fill), rule::horizontal(1)].into()
     }
 
-    /// The sticky unsaved-changes banner; empty when nothing is pending.
+    /// The sticky unsaved-changes banner, or the close prompt while the window is asked to close.
+    /// Empty when nothing is pending. Applying needs the keyboard: its buttons are disabled while
+    /// it is gone, and the banner says the edits are kept.
     fn banner(&self) -> Element<'a, Message> {
         let Some(summary) = self.pending.banner_text() else {
             return Space::new().into();
         };
-        let bar = row![
-            text(summary),
-            Space::new().width(Fill),
-            button("Discard changes")
+        let connected = self.connection.is_detected();
+        let (message, discard, apply, apply_label, discard_label) = if self.closing {
+            (
+                format!("{summary}. Close the window?"),
+                self.on_close_discard.clone(),
+                self.on_close_apply.clone(),
+                "Apply and close",
+                "Discard and close",
+            )
+        } else {
+            (
+                summary,
+                self.on_discard.clone(),
+                self.on_apply_all.clone(),
+                "Apply all to keyboard",
+                "Discard changes",
+            )
+        };
+        let mut buttons = row![
+            button(discard_label)
                 .style(button::secondary)
-                .on_press(self.on_discard.clone()),
-            button("Apply all to keyboard")
+                .on_press(discard),
+            button(apply_label)
                 .style(button::primary)
-                .on_press(self.on_apply_all.clone()),
+                .on_press_maybe(connected.then_some(apply)),
         ]
-        .spacing(12)
-        .align_y(iced::Center);
-        container(bar)
+        .spacing(12);
+        if self.closing {
+            buttons = buttons.push(
+                button("Cancel")
+                    .style(button::secondary)
+                    .on_press(self.on_close_cancel.clone()),
+            );
+        }
+        let mut lines = column![
+            row![text(message), Space::new().width(Fill), buttons]
+                .spacing(12)
+                .align_y(iced::Center)
+        ]
+        .spacing(4);
+        if !connected {
+            lines = lines.push(text(
+                "The keyboard is not connected. Your changes are kept; Apply is disabled until it returns.",
+            ));
+        }
+        container(lines)
             .padding(12)
             .width(Fill)
             .style(|theme: &Theme| {
