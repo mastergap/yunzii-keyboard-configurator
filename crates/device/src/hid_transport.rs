@@ -23,16 +23,28 @@ impl HidApiTransport {
     ///
     /// # Errors
     ///
-    /// [`TransportError::Io`] if the HID layer cannot start or the interface cannot be opened
-    /// (for example missing permissions: see `docs/linux-udev.md`).
+    /// [`TransportError::PermissionDenied`] if the OS refuses access (on Linux: the udev rule is
+    /// missing, see `docs/linux-udev.md`); [`TransportError::Io`] for any other failure to start
+    /// the HID layer or open the interface.
     pub fn open(info: &DeviceInfo) -> Result<Self, TransportError> {
         let path = CString::new(info.path.as_bytes())
             .map_err(|_| TransportError::Io("device path contains a NUL byte".to_owned()))?;
         let api = HidApi::new().map_err(|e| TransportError::Io(e.to_string()))?;
         let device = api
             .open_path(&path)
-            .map_err(|e| TransportError::Io(e.to_string()))?;
+            .map_err(|e| classify_open_error(&e.to_string()))?;
         Ok(Self { device })
+    }
+}
+
+/// Maps hidapi's open failure text to an error. hidapi appends the C `strerror` text of the
+/// failing call, so `EACCES` and `EPERM` are recognised by their standard English messages.
+fn classify_open_error(message: &str) -> TransportError {
+    let lower = message.to_ascii_lowercase();
+    if lower.contains("permission denied") || lower.contains("operation not permitted") {
+        TransportError::PermissionDenied
+    } else {
+        TransportError::Io(message.to_owned())
     }
 }
 
@@ -65,11 +77,33 @@ impl Transport for HidApiTransport {
 
 #[cfg(test)]
 mod tests {
-    use super::HidApiTransport;
+    use super::{HidApiTransport, classify_open_error};
     use crate::enumerate::enumerate_hid_devices;
     use crate::model::select_config_interface;
     use crate::protocol::build_request;
     use crate::transport::Transport;
+    use crate::transport::TransportError;
+
+    #[test]
+    fn permission_failures_are_recognised() {
+        let eacces =
+            "hidapi error: Failed to open a device with path '/dev/hidraw3': Permission denied";
+        assert_eq!(
+            classify_open_error(eacces),
+            TransportError::PermissionDenied
+        );
+        let eperm = "Failed to open a device with path '/dev/hidraw3': Operation not permitted";
+        assert_eq!(classify_open_error(eperm), TransportError::PermissionDenied);
+    }
+
+    #[test]
+    fn other_open_failures_stay_io_errors() {
+        let gone = "Failed to open a device with path '/dev/hidraw3': No such file or directory";
+        assert_eq!(
+            classify_open_error(gone),
+            TransportError::Io(gone.to_owned())
+        );
+    }
 
     /// Hardware test: replays the vendor app's own read bracket (`0x85`, one query, `0x86`) and
     /// checks the replies against the recorded capture. Needs a connected B75 Pro and access to

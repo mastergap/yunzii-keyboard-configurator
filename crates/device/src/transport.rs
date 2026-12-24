@@ -10,6 +10,8 @@ use crate::report::Report;
 pub enum TransportError {
     /// The keyboard is gone (unplugged, or no more scripted replies in a mock).
     Disconnected,
+    /// The operating system refused to open the keyboard (on Linux: no udev rule yet).
+    PermissionDenied,
     /// The operating system reported an I/O error.
     Io(String),
 }
@@ -18,6 +20,7 @@ impl fmt::Display for TransportError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Disconnected => f.write_str("the keyboard is disconnected"),
+            Self::PermissionDenied => f.write_str("permission to open the keyboard was denied"),
             Self::Io(message) => write!(f, "device I/O error: {message}"),
         }
     }
@@ -122,6 +125,10 @@ mod tests {
         assert_eq!(
             TransportError::Io("x".to_owned()).to_string(),
             "device I/O error: x"
+        );
+        assert_eq!(
+            TransportError::PermissionDenied.to_string(),
+            "permission to open the keyboard was denied"
         );
     }
 }

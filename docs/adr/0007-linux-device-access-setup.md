@@ -1,7 +1,7 @@
 # 0007. Linux device access setup
 
-- **Status:** Proposed
-- **Implementation:** Not started
+- **Status:** Accepted
+- **Implementation:** In progress
 - **Date:** 2026-12-24
 - **Supersedes / Superseded by:** —
 - **UX reference:** [UX 0002](../ux/0002-linux-device-access/README.md) (Decided: Option C, banner under the top bar)
@@ -98,7 +98,7 @@ host plus a note.
 
 ## Implementation plan
 
-- [ ] Device layer: distinguish permission-denied from not-found when opening (unit-tested with a fake opener)
+- [x] Device layer: distinguish permission-denied from other open failures (`TransportError::PermissionDenied`, classified from hidapi's open error; unit-tested)
 - [ ] Connection state "found, but no permission" in the app (banner, UX 0002 Option C)
 - [ ] Helper script in `packaging/linux/` that installs the bundled rule; shellcheck clean; tested in a temp root
 - [ ] App action: confirm, run `pkexec`, handle cancel/failure/no-`pkexec`, rescan and replug hint
@@ -112,3 +112,5 @@ host plus a note.
 
 - 2026-12-24 — Proposed
 - 2026-12-24 — UX 0002 Decided (Option C); references updated
+- 2026-12-24 — Accepted by the maintainer
+- 2026-12-24 — Device layer reports `PermissionDenied`
