@@ -108,7 +108,7 @@ Option A, with a read-only check of Option D first.
 - [x] `HidApiTransport` (open, feature reports) and request framing with checksum
 - [ ] Captures and decoded spec for: read configuration (captured, partially decoded in
       `feature-report-framing.md`), firmware version (command not identified yet)
-- [ ] Linux udev rule scoped to the keyboard's IDs, plus docs
+- [x] Linux udev rule scoped to the keyboard's IDs, plus docs
 - [ ] One PR per further feature (keymap, lighting, settings, macros), each with captures and
       fixtures
 
@@ -120,3 +120,4 @@ Option A, with a read-only check of Option D first.
 - 2026-12-17 — First capture ("Read Device Configuration", read-only, 47 request/response pairs) and capture procedure recorded; framing (64-byte feature reports, report ID 0, checksum byte 7) documented
 - 2026-12-17 — `HidApiTransport` and `build_request` implemented; a hardware test replays three captured read exchanges (`0x85`, `0x88`, `0x86`) and matches the recorded replies
 - 2026-12-24 — Keymap tables decoded from the capture (`keymap-tables.md`): 16 × 6 matrix of 4-byte entries for the three `0x89` base tables and the `0x90` Fn table. Read-only `read_table` and `KeyAction` decoding in `crates/device`, tested against the capture and checked against the live keyboard on Linux. The read-configuration checklist item stays open for the firmware version (command not identified) and the undecoded function entries
+- 2026-12-24 — Udev rule narrowed from all three hidraw interfaces of the keyboard to interface 2 only (the configuration channel): the old rule also gave the logged-in user raw read access to the typing interfaces. `packaging/linux/check-udev-rule.sh` checks it without installing. The udev item is ticked (the rule and `docs/linux-udev.md` first came with ADR-0002)
