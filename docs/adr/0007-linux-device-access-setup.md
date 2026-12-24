@@ -99,7 +99,7 @@ host plus a note.
 ## Implementation plan
 
 - [x] Device layer: distinguish permission-denied from other open failures (`TransportError::PermissionDenied`, classified from hidapi's open error; unit-tested)
-- [ ] Connection state "found, but no permission" in the app (banner, UX 0002 Option C)
+- [x] Connection state "found, but no permission" in the app: probe on scan, chip text and the amber banner message (banner buttons come with the next steps)
 - [ ] Helper script in `packaging/linux/` that installs the bundled rule; shellcheck clean; tested in a temp root
 - [ ] App action: confirm, run `pkexec`, handle cancel/failure/no-`pkexec`, rescan and replug hint
 - [ ] Manual-commands view with Copy
@@ -114,3 +114,4 @@ host plus a note.
 - 2026-12-24 — UX 0002 Decided (Option C); references updated
 - 2026-12-24 — Accepted by the maintainer
 - 2026-12-24 — Device layer reports `PermissionDenied`
+- 2026-12-24 — App reports "found, no permission" with the Option C banner (message only)

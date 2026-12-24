@@ -59,6 +59,13 @@ impl Section {
     }
 }
 
+/// What to tell the user while the keyboard is found but cannot be opened.
+#[cfg(target_os = "linux")]
+const ACCESS_HINT: &str =
+    "Linux needs a udev rule for the keyboard's configuration channel: see docs/linux-udev.md.";
+#[cfg(not(target_os = "linux"))]
+const ACCESS_HINT: &str = "The operating system refuses access to the keyboard.";
+
 /// Everything the shell needs to draw one frame.
 pub struct View<'a, Message> {
     pub section: Section,
@@ -83,9 +90,14 @@ pub struct View<'a, Message> {
 impl<'a, Message: Clone + 'a> View<'a, Message> {
     /// The whole window content.
     pub fn build(self) -> Element<'a, Message> {
-        let main = column![self.top_bar(), self.banner(), self.content()]
-            .width(Fill)
-            .height(Fill);
+        let main = column![
+            self.top_bar(),
+            self.access_banner(),
+            self.banner(),
+            self.content()
+        ]
+        .width(Fill)
+        .height(Fill);
         row![self.sidebar(), rule::vertical(1), main].into()
     }
 
@@ -138,6 +150,25 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
         .spacing(12)
         .align_y(iced::Center);
         column![container(bar).padding(12).width(Fill), rule::horizontal(1)].into()
+    }
+
+    /// The banner shown while the keyboard is found but cannot be opened (UX 0002, option C).
+    /// Empty in every other state.
+    fn access_banner(&self) -> Element<'a, Message> {
+        if *self.connection != Connection::NoPermission {
+            return Space::new().into();
+        }
+        container(
+            column![
+                text("The app can't open your keyboard yet. One-time setup needed.").size(16),
+                text(ACCESS_HINT),
+            ]
+            .spacing(4),
+        )
+        .padding(12)
+        .width(Fill)
+        .style(warning_style)
+        .into()
     }
 
     /// The sticky unsaved-changes banner, or the close prompt while the window is asked to close.
@@ -195,14 +226,7 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
         container(lines)
             .padding(12)
             .width(Fill)
-            .style(|theme: &Theme| {
-                let palette = theme.extended_palette();
-                container::Style {
-                    background: Some(palette.warning.weak.color.into()),
-                    text_color: Some(palette.warning.weak.text),
-                    ..container::Style::default()
-                }
-            })
+            .style(warning_style)
             .into()
     }
 
@@ -253,6 +277,16 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
             .width(INSPECTOR_WIDTH),
         ]
         .into()
+    }
+}
+
+/// Amber background shared by the banners.
+fn warning_style(theme: &Theme) -> container::Style {
+    let palette = theme.extended_palette();
+    container::Style {
+        background: Some(palette.warning.weak.color.into()),
+        text_color: Some(palette.warning.weak.text),
+        ..container::Style::default()
     }
 }
 
