@@ -48,20 +48,14 @@ The checksum rule held for all 47 captured requests (verified when the capture f
 
 All 47 requests carried no payload, consistent with queries.
 
-## Keymap data (partial reading)
+## Keymap data
 
-In the `0x89` pages, the values include USB HID usage IDs that match the physical layout read
-column by column from the top left: `0x29` Esc, `0x35` grave, `0x2B` Tab, `0x39` Caps Lock,
-`0xE1` Left Shift, `0xE0` Left Ctrl, then `0x3A` F1, `0x1E` 1, `0x14` Q, `0x04` A, and so on
-(`0x1D` Z and `0xE3` Left GUI start page 1). Layer index 0 differs from 1 and 2 in a few bytes
-(pages 0 and 5, around `0a 0e` / `0a 18` byte pairs); layers 1 and 2 are identical in this capture. The exact per-key entry layout
-is **not decoded yet**.
+Decoded in [keymap-tables.md](keymap-tables.md): 16 × 6 matrix, 4-byte entries, column by column.
 
 ## Open questions
 
-- Entry layout in the keymap pages (width, meaning of `0a 0e` markers) and what layers 0 to 2 mean
-  (base layer, Fn layer, profile?).
-- What `0x90` stores, and why the app reads it twice.
+- What base tables 0 to 2 are, and the firmware-function entries (see keymap-tables.md). `0x90`
+  is the Fn layer table; why the app reads it twice is unknown.
 - Meaning of `0x87`, `0x88`, `0x91`, `0x92`, `0x97` responses; where the firmware string
   (`ID1882_V103`) comes from.
 - Write commands (not captured, and not to be guessed): capture a single, deliberate
@@ -78,4 +72,4 @@ yunzii-device -- --ignored`). The same framing on macOS and Windows is **not yet
 ## Consequence for the code (ADR-0005)
 
 `HidApiTransport` and `build_request` (framing and checksum) are implemented from this
-document. Parsing of responses stays out until the entries are decoded.
+document. Keymap table responses are parsed in `keymap.rs` (read-only); other responses are not parsed yet.
