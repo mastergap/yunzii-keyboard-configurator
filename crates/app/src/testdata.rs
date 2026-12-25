@@ -1,6 +1,8 @@
 //! Recorded keyboard replies shared by the app's tests.
 
-use yunzii_device::{KeyTable, Report};
+use yunzii_device::{KeyTable, MockTransport, Report};
+
+use crate::assignments::{Keymap, read_keymap};
 
 const CAPTURE: &str = include_str!(
     "../../../docs/research/protocol/captures/2026-12-17-read-device-configuration.txt"
@@ -32,4 +34,13 @@ pub fn captured_pages(command: u8, layer: u8) -> Vec<Report> {
 /// Base layer 0 as recorded from the keyboard.
 pub fn captured_base_table() -> KeyTable {
     KeyTable::from_pages(&captured_pages(0x89, 0)).unwrap()
+}
+
+/// The recorded base layer 0 and Fn layer as a read keymap.
+pub fn captured_keymap() -> Keymap {
+    let replies = captured_pages(0x89, 0)
+        .into_iter()
+        .chain(captured_pages(0x90, 0))
+        .map(Ok);
+    read_keymap(&mut MockTransport::with_replies(replies)).unwrap()
 }

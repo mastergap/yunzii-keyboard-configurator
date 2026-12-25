@@ -6,6 +6,7 @@ mod access;
 mod assignments;
 mod catalogue;
 mod connection;
+mod inspector;
 mod keyboard;
 mod pending;
 mod shell;
@@ -14,14 +15,17 @@ mod testdata;
 mod theme;
 
 use access::{AccessSetup, Drawer, Drawers, SetupOutcome};
-use assignments::{Keymap, KeymapState};
+use assignments::{Keymap, KeymapState, is_locked};
+use catalogue::{Tab, name_of};
 use connection::Connection;
 use iced::theme::Mode;
 use iced::{Element, Subscription, Task, Theme, window};
+use inspector::Picker;
 use keyboard::{KeyId, KeyMarks};
 use pending::Pending;
 use shell::Section;
 use theme::ThemeState;
+use yunzii_device::{KeyAction, KeyTarget};
 
 /// Window and application title.
 const APP_TITLE: &str = "B75 Configurator";
@@ -40,6 +44,7 @@ struct App {
     selected_key: Option<KeyId>,
     key_marks: KeyMarks,
     keymap: KeymapState,
+    picker: Picker,
 }
 
 /// Everything that can happen in the UI.
@@ -65,6 +70,10 @@ enum Message {
     DrawerToggled(Drawer),
     CopyCommandsRequested,
     KeymapRead(Result<Box<Keymap>, String>),
+    KeyAssigned(KeyAction),
+    ResetKeyRequested,
+    TabSelected(Tab),
+    SearchChanged(String),
 }
 
 impl App {
@@ -81,6 +90,7 @@ impl App {
             selected_key: None,
             key_marks: KeyMarks::default(),
             keymap: KeymapState::default(),
+            picker: Picker::default(),
         };
         let read = app.start_reading();
         let theme = iced::system::theme().map(Message::SystemThemeChanged);
@@ -158,6 +168,18 @@ impl App {
             }
             Message::SetupDismissed => self.access.dismiss_done(),
             Message::KeymapRead(result) => self.keymap = KeymapState::from_result(result),
+            Message::KeyAssigned(action) => {
+                if let (Some((target, read)), Some(_)) = (self.editable_key(), name_of(action)) {
+                    self.pending.set_key(target, action, read);
+                }
+            }
+            Message::ResetKeyRequested => {
+                if let Some((target, _)) = self.editable_key() {
+                    self.pending.reset_key(target);
+                }
+            }
+            Message::TabSelected(tab) => self.picker.tab = tab,
+            Message::SearchChanged(search) => self.picker.search = search,
             Message::CloseRequested(id) => {
                 if self.pending.total() == 0 {
                     return Some(id);
@@ -178,6 +200,18 @@ impl App {
         None
     }
 
+    /// The selected key as a write target with the entry read from the keyboard, when the
+    /// section edits a layer, the keymap is read and the key is not locked.
+    fn editable_key(&self) -> Option<(KeyTarget, KeyAction)> {
+        let layer = self.section.layer()?;
+        let key = keyboard::key(self.selected_key?)?;
+        let KeymapState::Loaded(keymap) = &self.keymap else {
+            return None;
+        };
+        let read = keymap.action(layer, key)?;
+        (!is_locked(key, layer, read)).then(|| (inspector::target(key, layer), read))
+    }
+
     /// Looks for the keyboard again and lets the access banner react to the result.
     fn rescan(&mut self) {
         self.connection = Connection::scan();
@@ -194,9 +228,11 @@ impl App {
     }
 
     /// Writes the pending edits when the keyboard is there; otherwise keeps them.
+    ///
+    /// Key edits are never written yet (ADR-0009, the Apply step), so they stay pending.
     fn apply_pending(&mut self) {
         if self.connection.is_detected() {
-            self.pending.clear_all();
+            self.pending.clear_counters();
         }
     }
 
@@ -223,6 +259,11 @@ impl App {
             selected_key: self.selected_key,
             marks: &self.key_marks,
             keymap: &self.keymap,
+            picker: &self.picker,
+            on_assign: Message::KeyAssigned,
+            on_reset_key: Message::ResetKeyRequested,
+            on_tab: Message::TabSelected,
+            on_search: Message::SearchChanged,
             on_key_select: Message::KeySelected,
             on_select: Message::SectionSelected,
             on_theme_toggle: Message::ThemeToggled,
@@ -256,10 +297,12 @@ fn main() -> iced::Result {
 #[cfg(test)]
 mod tests {
     use super::{
-        AccessSetup, App, Connection, Drawer, KeymapState, Message, Mode, Section, SetupOutcome,
+        AccessSetup, App, Connection, Drawer, KeyAction, KeymapState, Message, Mode, Section,
+        SetupOutcome, Tab,
     };
     use crate::theme::Appearance;
     use iced::window;
+    use yunzii_device::{FirmwareFunction, WriteLayer};
 
     fn connected_app() -> App {
         App {
@@ -352,6 +395,103 @@ mod tests {
         app.keymap = KeymapState::Failed("x".to_owned());
         let _ = app.start_reading();
         assert_eq!(app.keymap, KeymapState::Failed("x".to_owned()));
+    }
+
+    fn app_with_keymap() -> App {
+        App {
+            connection: Connection::Detected,
+            keymap: KeymapState::Loaded(Box::new(crate::testdata::captured_keymap())),
+            ..App::default()
+        }
+    }
+
+    const KEY_A: KeyAction = KeyAction::Keyboard(0x04);
+
+    #[test]
+    fn choosing_a_key_stages_an_edit_with_the_entry_that_was_read() {
+        let mut app = app_with_keymap();
+        app.apply(Message::KeySelected("Q"));
+        app.apply(Message::KeyAssigned(KEY_A));
+        assert_eq!(app.pending.count(Section::Keys), 1);
+        let edit = app.pending.key_edits()[0];
+        assert_eq!((edit.action, edit.was), (KEY_A, KeyAction::Keyboard(0x14)));
+        assert_eq!(
+            app.pending.banner_text().as_deref(),
+            Some("1 unsaved change in Keys")
+        );
+    }
+
+    #[test]
+    fn reset_key_takes_the_edit_back_and_a_second_choice_keeps_the_first_was() {
+        let mut app = app_with_keymap();
+        app.apply(Message::KeySelected("Q"));
+        app.apply(Message::KeyAssigned(KEY_A));
+        app.apply(Message::KeyAssigned(KeyAction::Keyboard(0x05)));
+        assert_eq!(app.pending.key_edits()[0].was, KeyAction::Keyboard(0x14));
+        app.apply(Message::ResetKeyRequested);
+        assert_eq!(app.pending.total(), 0);
+    }
+
+    #[test]
+    fn locked_keys_and_names_outside_the_catalogue_are_never_staged() {
+        let mut app = app_with_keymap();
+        app.apply(Message::KeySelected("Fn"));
+        app.apply(Message::KeyAssigned(KEY_A));
+        app.apply(Message::KeySelected("Q"));
+        app.apply(Message::KeyAssigned(KeyAction::Keyboard(0xF0)));
+        app.apply(Message::KeyAssigned(KeyAction::Function(
+            FirmwareFunction::Reset,
+        )));
+        assert_eq!(app.pending.total(), 0);
+    }
+
+    #[test]
+    fn nothing_is_staged_without_a_read_keymap_or_on_a_section_without_a_layer() {
+        let mut app = App::default();
+        app.apply(Message::KeySelected("Q"));
+        app.apply(Message::KeyAssigned(KEY_A));
+        assert_eq!(app.pending.total(), 0);
+        let mut app = app_with_keymap();
+        app.apply(Message::KeySelected("Q"));
+        app.apply(Message::SectionSelected(Section::Lighting));
+        app.apply(Message::KeyAssigned(KEY_A));
+        assert_eq!(app.pending.total(), 0);
+    }
+
+    #[test]
+    fn the_fn_layer_has_its_own_edits() {
+        let mut app = app_with_keymap();
+        app.apply(Message::KeySelected("Q"));
+        app.apply(Message::KeyAssigned(KEY_A));
+        app.apply(Message::SectionSelected(Section::FnLayer));
+        app.apply(Message::KeyAssigned(KEY_A));
+        let layers: Vec<_> = app
+            .pending
+            .key_edits()
+            .iter()
+            .map(|e| e.target.layer)
+            .collect();
+        assert_eq!(layers, [WriteLayer::Base, WriteLayer::Fn]);
+    }
+
+    #[test]
+    fn apply_all_does_not_pretend_to_write_key_edits_and_discard_forgets_them() {
+        let mut app = app_with_keymap();
+        app.apply(Message::KeySelected("Q"));
+        app.apply(Message::KeyAssigned(KEY_A));
+        app.apply(Message::ApplyAllRequested);
+        assert_eq!(app.pending.total(), 1);
+        app.apply(Message::DiscardRequested);
+        assert_eq!(app.pending.total(), 0);
+    }
+
+    #[test]
+    fn the_picker_remembers_its_tab_and_search() {
+        let mut app = App::default();
+        app.apply(Message::TabSelected(Tab::Media));
+        app.apply(Message::SearchChanged("vol".to_owned()));
+        assert_eq!(app.picker.tab, Tab::Media);
+        assert_eq!(app.picker.search, "vol");
     }
 
     #[test]

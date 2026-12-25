@@ -58,10 +58,6 @@ impl Pending {
     ///
     /// The first "was" is kept when a key is edited again, and an edit that puts the key back
     /// to what the keyboard has is dropped.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used by the inspector step (ADR-0009)")
-    )]
     pub fn set_key(&mut self, target: KeyTarget, action: KeyAction, current: KeyAction) {
         let position = self.keys.iter().position(|edit| edit.target == target);
         let was = position.map_or(current, |i| self.keys[i].was);
@@ -80,29 +76,17 @@ impl Pending {
     }
 
     /// Drops the edit of `target` and returns the entry the keyboard has there.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used by the inspector step (ADR-0009)")
-    )]
     pub fn reset_key(&mut self, target: KeyTarget) -> Option<KeyAction> {
         let position = self.keys.iter().position(|edit| edit.target == target)?;
         Some(self.keys.remove(position).was)
     }
 
     /// The edit of `target`, if it has one.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used by the inspector step (ADR-0009)")
-    )]
     pub fn key_edit(&self, target: KeyTarget) -> Option<&KeyEdit> {
         self.keys.iter().find(|edit| edit.target == target)
     }
 
     /// Every key edit, in the order they were first made.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used by the apply step (ADR-0009)")
-    )]
     pub fn key_edits(&self) -> &[KeyEdit] {
         &self.keys
     }
@@ -113,6 +97,11 @@ impl Pending {
             .into_iter()
             .filter(|section| self.count(*section) > 0)
             .collect()
+    }
+
+    /// Forgets the section counters. Key edits stay: they only leave when written or discarded.
+    pub fn clear_counters(&mut self) {
+        self.counts.clear();
     }
 
     /// Forgets every edit (after Apply all or Discard changes).
