@@ -1,6 +1,6 @@
 # UX 0004: Key assignment ("what does this key do")
 
-- **Status:** Open
+- **Status:** Decided (2026-12-25)
 - **Date:** 2026-12-25
 - **For:** the Keys and Fn layer sections of the shell ([UX 0001](../0001-app-shell/README.md), [ADR-0006](../../adr/0006-app-shell-and-navigation.md)); the first real source of edits for [ADR-0008](../../adr/0008-writing-to-the-keyboard.md) and the banner of [UX 0003](../0003-apply-verification-and-restore/README.md)
 
@@ -66,4 +66,14 @@ their "Was" values.
 
 ## Decision
 
-_(left empty: the maintainer picks an option or a mix; then record it with `/ux-decide`)_
+**Option A** ([option-a.html](option-a.html)), chosen by the maintainer on 2026-12-25.
+
+- **Why:** plain inspector widgets are the simplest to build in iced, the best fit for keyboard-only
+  and screen-reader use, and they cover keys the OS intercepts (Win, PrtSc, media keys).
+- **Tweaks:** none. The mockup is the reference for the inspector: the current-assignment card with
+  "Was", the Keys and Media tabs, the search box, the grouped buttons, Reset key, the "soon" markers
+  (Combo, Macro, Disable key) and the locked built-in functions.
+- **Not chosen:** B (press the key you want) needs a key-event to HID-usage table per platform; it
+  stays a possible later addition on top of A. C (popover) needs an anchored overlay and the most
+  work.
+- **ADR:** [0009](../../adr/0009-key-assignment-view-and-edit-model.md) (Proposed).
