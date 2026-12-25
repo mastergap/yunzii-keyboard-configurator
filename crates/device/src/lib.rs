@@ -11,6 +11,7 @@ mod enumerate;
 mod hid_transport;
 mod keymap;
 mod model;
+mod profile;
 mod protocol;
 mod report;
 mod snapshot;
@@ -27,6 +28,7 @@ pub use keymap::{
     TableId, read_table,
 };
 pub use model::{DeviceInfo, SelectionError, select_config_interface};
+pub use profile::{ProfileError, SwitchOutcome, read_active_profile, switch_profile};
 pub use protocol::build_request;
 pub use report::{FEATURE_REPORT_LEN, Report, ReportError};
 pub use snapshot::{CaptureError, MAX_SNAPSHOT_BYTES, Snapshot, SnapshotError, capture};
