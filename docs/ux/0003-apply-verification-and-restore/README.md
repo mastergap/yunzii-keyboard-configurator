@@ -1,6 +1,6 @@
 # UX 0003: Apply verification and restore
 
-- **Status:** Open
+- **Status:** Decided (2026-12-25)
 - **Date:** 2026-12-25
 - **For:** [ADR-0008](../../adr/0008-writing-to-the-keyboard.md) (writing to the keyboard), step "UX proposal and decision for the verification-failed and restore states"
 - **Builds on:** [UX 0001](../0001-app-shell/README.md) (the unsaved-changes banner and "Apply all") and the amber/green banner language of [UX 0002](../0002-linux-device-access/README.md)
@@ -66,4 +66,18 @@ button). It also gives a way back long after an Apply, not only right after a fa
 
 ## Decision
 
-_(left empty: the maintainer picks an option or a mix; then record it with `/ux-decide`)_
+**Option A** ([option-a.html](option-a.html)), chosen by the maintainer on 2026-12-25.
+
+- **Why:** it adds no new surface: the unsaved-changes banner from UX 0001 reports the result, so it
+  is the cheapest to build in iced and keeps the layout as it is.
+- **Tweaks:** none. The mockup is the reference for the seven states (edits pending, writing,
+  verified, a key did not take, connection lost, keyboard changed since it was read, restored),
+  the Details table and the copy of the texts.
+- **Open questions:** the maintainer did not answer them, so implementation follows the mockup:
+  Restore asks for confirmation first; a successful Apply leaves the green banner with "Undo these
+  changes" until it is dismissed; the Details drawer shows the restore point's file name.
+  Say so if any of these should change.
+- **Rejected:** B (report dialog) interrupts the user on every Apply and needs a focus-trapping
+  overlay in iced; C (Changes panel) costs a third column and the most work, for a restore history
+  that is not needed yet.
+- **ADR:** [0008](../../adr/0008-writing-to-the-keyboard.md).

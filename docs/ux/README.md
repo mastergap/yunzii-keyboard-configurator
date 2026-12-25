@@ -29,5 +29,5 @@ Statuses: `Open` (options under review), `Decided` (option chosen, ADR linked), 
 | -- | ----- | ------ | -------- | --- |
 | 0001 | [App shell and navigation](0001-app-shell/README.md) | Decided | [final.html](0001-app-shell/final.html): sidebar + inspector, amber accent, unsaved-changes banner | [0006](../adr/0006-app-shell-and-navigation.md) |
 | 0002 | [Linux device access](0002-linux-device-access/README.md) | Decided | [option-c.html](0002-linux-device-access/option-c.html): banner under the top bar | [0007](../adr/0007-linux-device-access-setup.md) |
-| 0003 | [Apply verification and restore](0003-apply-verification-and-restore/README.md) | Open | — | [0008](../adr/0008-writing-to-the-keyboard.md) |
+| 0003 | [Apply verification and restore](0003-apply-verification-and-restore/README.md) | Decided | [option-a.html](0003-apply-verification-and-restore/option-a.html): the unsaved-changes banner reports and offers Restore | [0008](../adr/0008-writing-to-the-keyboard.md) |
 | —  | (next candidates: key remap view, lighting view, macro editor) | | | |
