@@ -96,6 +96,14 @@ impl Pending {
         &self.keys
     }
 
+    /// How many key edits are on `profile`.
+    pub fn key_edits_on(&self, profile: u8) -> usize {
+        self.keys
+            .iter()
+            .filter(|edit| edit.target.profile == profile)
+            .count()
+    }
+
     /// Sections with unsaved edits, in sidebar order.
     pub fn dirty_sections(&self) -> Vec<Section> {
         Section::ALL

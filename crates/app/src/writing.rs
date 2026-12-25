@@ -222,7 +222,7 @@ pub fn write_edits<T: Transport + ?Sized>(
 }
 
 /// Opens the keyboard, runs `job` on it, and reports failures to open as text.
-fn with_keyboard<R>(job: impl FnOnce(&mut HidApiTransport) -> R) -> Result<R, String> {
+pub(crate) fn with_keyboard<R>(job: impl FnOnce(&mut HidApiTransport) -> R) -> Result<R, String> {
     let devices = enumerate_hid_devices().map_err(|error| error.to_string())?;
     let info = select_config_interface(&devices).map_err(|error| error.to_string())?;
     let mut transport = HidApiTransport::open(info).map_err(|error| error.to_string())?;
