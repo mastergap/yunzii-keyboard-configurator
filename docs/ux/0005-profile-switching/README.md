@@ -1,6 +1,6 @@
 # UX 0005: Profile switching
 
-- **Status:** Open
+- **Status:** Decided (2026-12-25)
 - **Date:** 2026-12-25
 - **For:** the top bar and sidebar of the shell ([UX 0001](../0001-app-shell/README.md)); the Keys section ([UX 0004](../0004-key-assignment/README.md)); [ADR-0008](../../adr/0008-writing-to-the-keyboard.md) (`switch_profile`, `read_active_profile`)
 
@@ -69,4 +69,17 @@ active profile.
 
 ## Decision
 
-_Not decided yet. Choose an option or a mix, then run `/ux-decide 0005 <choice>`._
+**Option A** ([option-a.html](option-a.html)), chosen by the maintainer on 2026-12-25.
+
+- **Why:** one click, always visible, and the keyboard confirms before the keys redraw. Switching
+  is quick to undo (press the other profile) and has no extra "shown vs in use" state.
+- **Tweaks:** none. The mockup is the reference for the switch, the "switching" and failure
+  messages, the dimmed keyboard while switching, and the unsaved count on a profile.
+- **Open questions, answered by the defaults of the mockup** (change them in the ADR if wrong):
+  switching is allowed with unsaved edits and leaves them listed; the app reads the active
+  profile on connect and after each switch and does not poll for switches made with the
+  keyboard's own keys (Rescan reads it again).
+- **Not chosen:** B (look first, then activate) adds a second state and the question of editing a
+  profile that is not in use; C (Profiles section) costs three clicks and a dialog for a
+  reversible action.
+- **ADR:** [0010](../../adr/0010-profile-switching-in-the-app.md) (Proposed).
