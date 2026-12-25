@@ -19,9 +19,6 @@ use crate::pending::Pending;
 use crate::theme::Appearance;
 use crate::writing::Apply;
 
-/// Shown in the top bar until profiles are read from the keyboard (ADR-0005).
-const PLACEHOLDER_PROFILE: &str = "Profile 1";
-
 /// Width of the sidebar and of the inspector next to the keyboard stage.
 const SIDEBAR_WIDTH: f32 = 190.0;
 const INSPECTOR_WIDTH: f32 = 300.0;
@@ -181,7 +178,7 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
         let bar = row![
             text(self.section.label()).size(22),
             Space::new().width(Fill),
-            text(format!("Profile: {PLACEHOLDER_PROFILE}")),
+            text(profile_label(self.keymap)),
             chip(format!("{dot} {}", self.connection.label())),
             button("Rescan")
                 .style(button::secondary)
@@ -430,9 +427,9 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
     /// The keys as marked: the sample edits plus the key edits of the section's layer.
     fn marks(&self) -> KeyMarks {
         let mut marks = self.marks.clone();
-        if let Some(layer) = self.section.layer() {
+        if let (Some(layer), Some(profile)) = (self.section.layer(), self.keymap.profile()) {
             for edit in self.pending.key_edits() {
-                if edit.target.layer != layer {
+                if edit.target.layer != layer || edit.target.profile != profile {
                     continue;
                 }
                 if let Some(key) = keyboard::key_at_position(edit.target.column, edit.target.row) {
@@ -510,6 +507,14 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
 }
 
 /// Amber background shared by the banners.
+/// The top bar's profile text: the profile the keyboard is using, or why it is not known.
+fn profile_label(keymap: &KeymapState) -> String {
+    keymap.profile().map_or_else(
+        || "Profile: unknown".to_owned(),
+        |profile| format!("Profile: {}", u16::from(profile) + 1),
+    )
+}
+
 fn warning_style(theme: &Theme) -> container::Style {
     let palette = theme.extended_palette();
     container::Style {

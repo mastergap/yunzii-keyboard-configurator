@@ -252,8 +252,12 @@ impl App {
         let KeymapState::Loaded(keymap) = &self.keymap else {
             return None;
         };
+        if !keymap.can_edit(layer) {
+            return None;
+        }
         let read = keymap.action(layer, key)?;
-        (!is_locked(key, layer, read)).then(|| (inspector::target(key, layer), read))
+        (!is_locked(key, layer, read))
+            .then(|| (inspector::target(key, layer, keymap.profile()), read))
     }
 
     /// The messages of the key picker and of writing to the keyboard.
@@ -589,6 +593,39 @@ mod tests {
             app.pending.banner_text().as_deref(),
             Some("1 unsaved change in Keys")
         );
+    }
+
+    fn app_on_profile_two() -> App {
+        let replies = std::iter::once(crate::testdata::state_reply(0x85, 1))
+            .chain(crate::testdata::captured_pages(0x89, 0))
+            .chain(crate::testdata::captured_pages(0x90, 0))
+            .map(Ok);
+        let keymap = crate::assignments::read_keymap(
+            &mut yunzii_device::MockTransport::with_replies(replies),
+        )
+        .unwrap();
+        App {
+            connection: Connection::Detected,
+            keymap: KeymapState::Loaded(Box::new(keymap)),
+            ..App::default()
+        }
+    }
+
+    #[test]
+    fn an_edit_targets_the_profile_the_keyboard_is_using() {
+        let mut app = app_on_profile_two();
+        app.apply(Message::KeySelected("Q"));
+        app.apply(Message::KeyAssigned(KEY_A));
+        assert_eq!(app.pending.key_edits()[0].target.profile, 1);
+    }
+
+    #[test]
+    fn the_fn_layer_is_not_staged_unless_profile_one_is_active() {
+        let mut app = app_on_profile_two();
+        app.apply(Message::SectionSelected(Section::FnLayer));
+        app.apply(Message::KeySelected("F1"));
+        app.apply(Message::KeyAssigned(KEY_A));
+        assert_eq!(app.pending.total(), 0);
     }
 
     #[test]

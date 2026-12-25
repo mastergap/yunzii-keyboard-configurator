@@ -1,31 +1,44 @@
 //! What each key does right now: the keymap read from the keyboard when it is connected
 //! (ADR-0009). Reading only; nothing here writes to the device.
 
+use std::fmt;
+
 use yunzii_device::{
-    HidApiTransport, KeyAction, KeyTable, KeymapError, TableId, Transport, WriteLayer,
-    enumerate_hid_devices, read_table, select_config_interface,
+    HidApiTransport, KeyAction, KeyTable, KeymapError, ProfileError, TableId, Transport,
+    WriteLayer, enumerate_hid_devices, read_active_profile, read_table, select_config_interface,
 };
 
 use crate::catalogue::name_of;
 use crate::keyboard::{Key, KeyKind};
 
-/// The tables the Keys section shows: base layer 0 (Profile 1) and the Fn layer.
-///
-/// The active profile cannot be read yet (ADR-0008, `0x05`), so Profile 1 is shown.
+/// The tables the Keys section shows: the base layer of the profile the keyboard is using, and
+/// the Fn layer (ADR-0010).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Keymap {
+    profile: u8,
     base: KeyTable,
     fn_layer: KeyTable,
 }
 
 impl Keymap {
-    /// The table as it was read: base layer 0 (Profile 1) or the Fn layer.
+    /// The profile (`0..`) the keyboard was using when the keymap was read.
+    pub const fn profile(&self) -> u8 {
+        self.profile
+    }
+
+    /// The table as it was read: the base layer of [`Keymap::profile`], or the Fn layer.
     pub fn table(&self, id: TableId) -> Option<&KeyTable> {
         match id {
-            TableId::Base(0) => Some(&self.base),
+            TableId::Base(profile) if profile == self.profile => Some(&self.base),
             TableId::Fn => Some(&self.fn_layer),
             TableId::Base(_) => None,
         }
+    }
+
+    /// Whether the app may stage edits on `layer`. The Fn layer can only be read back, and so
+    /// only be changed, on Profile 1 (ADR-0008).
+    pub const fn can_edit(&self, layer: WriteLayer) -> bool {
+        matches!(layer, WriteLayer::Base) || self.profile == 0
     }
 
     /// What `key` does on `layer`.
@@ -62,6 +75,14 @@ pub enum KeymapState {
 }
 
 impl KeymapState {
+    /// The profile the loaded keymap belongs to.
+    pub fn profile(&self) -> Option<u8> {
+        match self {
+            Self::Loaded(keymap) => Some(keymap.profile),
+            _ => None,
+        }
+    }
+
     /// The state after a read finished.
     pub fn from_result(result: Result<Box<Keymap>, String>) -> Self {
         match result {
@@ -71,15 +92,42 @@ impl KeymapState {
     }
 }
 
-/// Reads both tables over `transport`. Any failed or malformed page fails the whole read, so a
-/// half-read keymap is never shown.
+/// Why the keymap could not be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReadError {
+    /// The active profile could not be read.
+    Profile(ProfileError),
+    /// A table could not be read.
+    Table(KeymapError),
+}
+
+impl fmt::Display for ReadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Profile(error) => write!(f, "reading the active profile failed: {error}"),
+            Self::Table(error) => error.fmt(f),
+        }
+    }
+}
+
+impl From<KeymapError> for ReadError {
+    fn from(error: KeymapError) -> Self {
+        Self::Table(error)
+    }
+}
+
+/// Reads the active profile, then its base table and the Fn table, over `transport`. Any failed
+/// or malformed reply fails the whole read, so a half-read keymap is never shown and Profile 1
+/// is never assumed.
 ///
 /// # Errors
 ///
-/// The first [`KeymapError`] met.
-pub fn read_keymap<T: Transport + ?Sized>(transport: &mut T) -> Result<Keymap, KeymapError> {
+/// The first [`ReadError`] met.
+pub fn read_keymap<T: Transport + ?Sized>(transport: &mut T) -> Result<Keymap, ReadError> {
+    let profile = read_active_profile(transport).map_err(ReadError::Profile)?;
     Ok(Keymap {
-        base: read_table(transport, TableId::Base(0))?,
+        profile,
+        base: read_table(transport, TableId::Base(profile))?,
         fn_layer: read_table(transport, TableId::Fn)?,
     })
 }
@@ -142,15 +190,18 @@ pub fn describe(action: KeyAction) -> String {
 
 #[cfg(test)]
 mod tests {
-    use yunzii_device::{FirmwareFunction, KeyAction, KeymapError, MockTransport, TransportError};
+    use yunzii_device::{
+        FirmwareFunction, KeyAction, KeymapError, MockTransport, ProfileError, TableId,
+        TransportError, WriteLayer,
+    };
 
-    use super::{KeymapState, describe, read_keymap};
-    use crate::testdata::captured_pages;
+    use super::{KeymapState, ReadError, describe, read_keymap};
+    use crate::testdata::{captured_pages, state_reply};
 
     fn captured_transport() -> MockTransport {
         MockTransport::with_replies(
-            captured_pages(0x89, 0)
-                .into_iter()
+            std::iter::once(state_reply(0x85, 0))
+                .chain(captured_pages(0x89, 0))
                 .chain(captured_pages(0x90, 0))
                 .map(Ok),
         )
@@ -173,18 +224,61 @@ mod tests {
             Some(KeyAction::Function(FirmwareFunction::Fn))
         );
         assert!(keymap.fn_action(key("Q")).is_some());
-        assert_eq!(transport.sent().len(), 12);
+        assert_eq!(keymap.profile(), 0);
+        assert_eq!(transport.sent().len(), 13);
+    }
+
+    #[test]
+    fn the_base_table_read_is_the_one_of_the_active_profile() {
+        let replies = std::iter::once(state_reply(0x85, 1))
+            .chain(captured_pages(0x89, 1))
+            .chain(captured_pages(0x90, 0))
+            .map(Ok);
+        let mut transport = MockTransport::with_replies(replies);
+        let keymap = read_keymap(&mut transport).unwrap();
+        assert_eq!(keymap.profile(), 1);
+        assert!(keymap.table(TableId::Base(1)).is_some());
+        assert!(keymap.table(TableId::Base(0)).is_none());
+        assert_eq!(transport.sent()[1].as_bytes()[..3], [0x89, 1, 0]);
+    }
+
+    #[test]
+    fn the_fn_layer_is_editable_on_profile_one_only() {
+        let profile_one = crate::testdata::captured_keymap();
+        assert!(profile_one.can_edit(WriteLayer::Fn));
+        let replies = std::iter::once(state_reply(0x85, 1))
+            .chain(captured_pages(0x89, 0))
+            .chain(captured_pages(0x90, 0))
+            .map(Ok);
+        let profile_two = read_keymap(&mut MockTransport::with_replies(replies)).unwrap();
+        assert!(profile_two.can_edit(WriteLayer::Base));
+        assert!(!profile_two.can_edit(WriteLayer::Fn));
+    }
+
+    #[test]
+    fn an_unreadable_active_profile_fails_the_read_before_any_table() {
+        let mut transport = MockTransport::with_replies([state_reply(0x86, 0)].map(Ok));
+        assert_eq!(
+            read_keymap(&mut transport),
+            Err(ReadError::Profile(ProfileError::UnexpectedReply))
+        );
+        assert_eq!(transport.sent().len(), 1);
     }
 
     #[test]
     fn a_failed_page_fails_the_whole_read() {
-        let mut replies: Vec<_> = captured_pages(0x89, 0).into_iter().map(Ok).collect();
-        replies.truncate(3);
+        let mut replies: Vec<_> = std::iter::once(state_reply(0x85, 0))
+            .chain(captured_pages(0x89, 0))
+            .map(Ok)
+            .collect();
+        replies.truncate(4);
         replies.push(Err(TransportError::Disconnected));
         let mut transport = MockTransport::with_replies(replies);
         assert_eq!(
             read_keymap(&mut transport),
-            Err(KeymapError::Transport(TransportError::Disconnected))
+            Err(ReadError::Table(KeymapError::Transport(
+                TransportError::Disconnected
+            )))
         );
     }
 

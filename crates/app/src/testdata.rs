@@ -36,10 +36,18 @@ pub fn captured_base_table() -> KeyTable {
     KeyTable::from_pages(&captured_pages(0x89, 0)).unwrap()
 }
 
-/// The recorded base layer 0 and Fn layer as a read keymap.
+/// A reply to `0x85` (or another command) that names `profile` in byte 1.
+pub fn state_reply(command: u8, profile: u8) -> Report {
+    let mut bytes = [0u8; 64];
+    bytes[0] = command;
+    bytes[1] = profile;
+    Report::from_slice(&bytes).unwrap()
+}
+
+/// The recorded base layer 0 and Fn layer as a keymap read while Profile 1 is active.
 pub fn captured_keymap() -> Keymap {
-    let replies = captured_pages(0x89, 0)
-        .into_iter()
+    let replies = std::iter::once(state_reply(0x85, 0))
+        .chain(captured_pages(0x89, 0))
         .chain(captured_pages(0x90, 0))
         .map(Ok);
     read_keymap(&mut MockTransport::with_replies(replies)).unwrap()
