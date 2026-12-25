@@ -3,6 +3,7 @@
 //! The shell (sidebar, inspector, banner) is built up step by step, see ADR-0006.
 
 mod access;
+mod apply_banner;
 mod assignments;
 mod catalogue;
 mod connection;
@@ -13,6 +14,7 @@ mod shell;
 #[cfg(test)]
 mod testdata;
 mod theme;
+mod writing;
 
 use access::{AccessSetup, Drawer, Drawers, SetupOutcome};
 use assignments::{Keymap, KeymapState, is_locked};
@@ -22,10 +24,12 @@ use iced::theme::Mode;
 use iced::{Element, Subscription, Task, Theme, window};
 use inspector::Picker;
 use keyboard::{KeyId, KeyMarks};
+use pending::KeyEdit;
 use pending::Pending;
 use shell::Section;
 use theme::ThemeState;
-use yunzii_device::{KeyAction, KeyTarget};
+use writing::{Apply, WriteOutcome};
+use yunzii_device::{KeyAction, KeyChange, KeyTarget};
 
 /// Window and application title.
 const APP_TITLE: &str = "B75 Configurator";
@@ -45,6 +49,18 @@ struct App {
     key_marks: KeyMarks,
     keymap: KeymapState,
     picker: Picker,
+    apply: Apply,
+    /// The next thing to run on the keyboard, picked up by `update`.
+    job: Option<Job>,
+    /// The edits of the write or restore that is running.
+    in_flight: Vec<KeyEdit>,
+}
+
+/// Work for the keyboard that `update` starts in the background.
+#[derive(Debug)]
+enum Job {
+    Write(Vec<KeyEdit>, Box<Keymap>),
+    Restore(Vec<KeyChange>),
 }
 
 /// Everything that can happen in the UI.
@@ -74,6 +90,14 @@ enum Message {
     ResetKeyRequested,
     TabSelected(Tab),
     SearchChanged(String),
+    WriteFinished(Box<WriteOutcome>),
+    RestoreAsked,
+    RestoreConfirmed,
+    RestoreCancelled,
+    RestoreFinished(Result<(), String>),
+    DetailsToggled,
+    ApplyDismissed,
+    RereadRequested,
 }
 
 impl App {
@@ -91,6 +115,9 @@ impl App {
             key_marks: KeyMarks::default(),
             keymap: KeymapState::default(),
             picker: Picker::default(),
+            apply: Apply::default(),
+            job: None,
+            in_flight: Vec::new(),
         };
         let read = app.start_reading();
         let theme = iced::system::theme().map(Message::SystemThemeChanged);
@@ -110,7 +137,18 @@ impl App {
         if starts_setup {
             return Task::perform(access::run_setup_in_background(), Message::SetupFinished);
         }
-        self.start_reading()
+        let job = match self.job.take() {
+            Some(Job::Write(edits, keymap)) => Task::perform(
+                async move { writing::write_in_background(edits, keymap).await },
+                |outcome| Message::WriteFinished(Box::new(outcome)),
+            ),
+            Some(Job::Restore(changes)) => Task::perform(
+                writing::restore_in_background(changes),
+                Message::RestoreFinished,
+            ),
+            None => Task::none(),
+        };
+        Task::batch([job, self.start_reading()])
     }
 
     /// Reads the keymap once a keyboard is connected and nothing was read yet.
@@ -137,12 +175,16 @@ impl App {
                     self.key_marks.mark_modified(id);
                 }
             }
-            Message::DiscardRequested => {
+            // Edits are frozen while a write or restore runs.
+            Message::DiscardRequested if !self.busy() => {
                 self.pending.clear_all();
                 self.key_marks.clear_modified();
             }
-            // No section writes to the keyboard yet, so applying only forgets the pending edits.
-            Message::ApplyAllRequested => self.apply_pending(),
+            Message::DiscardRequested => {}
+            Message::ApplyAllRequested => {
+                self.apply_pending();
+                self.begin_write();
+            }
             Message::SectionSelected(section) => self.section = section,
             Message::ThemeToggled => self.theme.toggle(),
             Message::SystemThemeChanged(mode) => self.theme.set_system(mode),
@@ -167,19 +209,19 @@ impl App {
                 }
             }
             Message::SetupDismissed => self.access.dismiss_done(),
-            Message::KeymapRead(result) => self.keymap = KeymapState::from_result(result),
-            Message::KeyAssigned(action) => {
-                if let (Some((target, read)), Some(_)) = (self.editable_key(), name_of(action)) {
-                    self.pending.set_key(target, action, read);
-                }
-            }
-            Message::ResetKeyRequested => {
-                if let Some((target, _)) = self.editable_key() {
-                    self.pending.reset_key(target);
-                }
-            }
-            Message::TabSelected(tab) => self.picker.tab = tab,
-            Message::SearchChanged(search) => self.picker.search = search,
+            message @ (Message::KeymapRead(_)
+            | Message::KeyAssigned(_)
+            | Message::ResetKeyRequested
+            | Message::WriteFinished(_)
+            | Message::RestoreAsked
+            | Message::RestoreConfirmed
+            | Message::RestoreCancelled
+            | Message::RestoreFinished(_)
+            | Message::DetailsToggled
+            | Message::ApplyDismissed
+            | Message::RereadRequested
+            | Message::TabSelected(_)
+            | Message::SearchChanged(_)) => return self.keys_and_writing(message),
             Message::CloseRequested(id) => {
                 if self.pending.total() == 0 {
                     return Some(id);
@@ -188,8 +230,10 @@ impl App {
             }
             Message::CloseApplyRequested => {
                 self.apply_pending();
+                self.begin_write();
                 return self.closing.take_if(|_| self.pending.total() == 0);
             }
+            Message::CloseDiscardRequested if self.busy() => {}
             Message::CloseDiscardRequested => {
                 self.pending.clear_all();
                 self.key_marks.clear_modified();
@@ -210,6 +254,121 @@ impl App {
         };
         let read = keymap.action(layer, key)?;
         (!is_locked(key, layer, read)).then(|| (inspector::target(key, layer), read))
+    }
+
+    /// The messages of the key picker and of writing to the keyboard.
+    fn keys_and_writing(&mut self, message: Message) -> Option<window::Id> {
+        match message {
+            Message::KeymapRead(result) => self.keymap = KeymapState::from_result(result),
+            Message::KeyAssigned(action) if !self.busy() => {
+                if let (Some((target, read)), Some(_)) = (self.editable_key(), name_of(action)) {
+                    self.pending.set_key(target, action, read);
+                }
+            }
+            Message::ResetKeyRequested if !self.busy() => {
+                if let Some((target, _)) = self.editable_key() {
+                    self.pending.reset_key(target);
+                }
+            }
+            Message::WriteFinished(outcome) => return self.write_finished(*outcome),
+            Message::RestoreAsked => {
+                if let Apply::Done(report) = &mut self.apply {
+                    report.confirming = true;
+                }
+            }
+            Message::RestoreCancelled => {
+                if let Apply::Done(report) = &mut self.apply {
+                    report.confirming = false;
+                }
+            }
+            Message::RestoreConfirmed => self.begin_restore(),
+            Message::RestoreFinished(result) => {
+                let targets: Vec<KeyTarget> = self.in_flight.drain(..).map(|e| e.target).collect();
+                self.apply = match result {
+                    Ok(()) => {
+                        self.pending.settle(&targets);
+                        Apply::Restored(targets.len())
+                    }
+                    Err(reason) => Apply::RestoreFailed(reason),
+                };
+                self.keymap = KeymapState::NotRead;
+            }
+            Message::DetailsToggled => {
+                if let Apply::Done(report) = &mut self.apply {
+                    report.details = !report.details;
+                }
+            }
+            Message::ApplyDismissed => self.apply = Apply::Idle,
+            Message::RereadRequested => {
+                self.apply = Apply::Idle;
+                self.keymap = KeymapState::NotRead;
+            }
+            Message::TabSelected(tab) => self.picker.tab = tab,
+            Message::SearchChanged(search) => self.picker.search = search,
+            // Edits are frozen while a write or restore runs.
+            _ => {}
+        }
+        None
+    }
+
+    /// Whether a write or restore is running: edits are frozen until it ends.
+    const fn busy(&self) -> bool {
+        matches!(self.apply, Apply::Writing(_) | Apply::Restoring)
+    }
+
+    /// Starts writing the pending key edits, when there is a keyboard, a read keymap and
+    /// something to write.
+    fn begin_write(&mut self) {
+        let KeymapState::Loaded(keymap) = &self.keymap else {
+            return;
+        };
+        let edits = self.pending.key_edits().to_vec();
+        if self.busy() || !self.connection.is_detected() || edits.is_empty() {
+            return;
+        }
+        self.apply = Apply::Writing(edits.len());
+        self.in_flight.clone_from(&edits);
+        self.job = Some(Job::Write(edits, keymap.clone()));
+    }
+
+    /// Keeps what a write did: verified edits leave the pending list, the rest stay.
+    fn write_finished(&mut self, outcome: WriteOutcome) -> Option<window::Id> {
+        let edits = std::mem::take(&mut self.in_flight);
+        match outcome {
+            WriteOutcome::NotWritten(reason) => {
+                self.apply = Apply::NotWritten(reason);
+                None
+            }
+            WriteOutcome::Done {
+                results,
+                restore_point,
+            } => {
+                let report = writing::Report::new(edits, results, restore_point);
+                let settled: Vec<KeyTarget> = report.settled().map(|edit| edit.target).collect();
+                self.pending.settle(&settled);
+                let verified = report.verdict() == writing::Verdict::Verified;
+                self.apply = Apply::Done(Box::new(report));
+                self.keymap = KeymapState::NotRead;
+                if verified && self.pending.total() == 0 {
+                    return self.closing.take();
+                }
+                None
+            }
+        }
+    }
+
+    /// Starts putting the keys of the finished apply back.
+    fn begin_restore(&mut self) {
+        let Apply::Done(report) = &self.apply else {
+            return;
+        };
+        if !report.confirming || !self.connection.is_detected() {
+            return;
+        }
+        let changes = report.undo();
+        self.in_flight.clone_from(&report.edits);
+        self.apply = Apply::Restoring;
+        self.job = Some(Job::Restore(changes));
     }
 
     /// Looks for the keyboard again and lets the access banner react to the result.
@@ -259,6 +418,16 @@ impl App {
             selected_key: self.selected_key,
             marks: &self.key_marks,
             keymap: &self.keymap,
+            apply: &self.apply,
+            apply_actions: apply_banner::Actions {
+                retry: Message::ApplyAllRequested,
+                restore: Message::RestoreAsked,
+                confirm: Message::RestoreConfirmed,
+                cancel: Message::RestoreCancelled,
+                details: Message::DetailsToggled,
+                dismiss: Message::ApplyDismissed,
+                reread: Message::RereadRequested,
+            },
             picker: &self.picker,
             on_assign: Message::KeyAssigned,
             on_reset_key: Message::ResetKeyRequested,
@@ -297,12 +466,13 @@ fn main() -> iced::Result {
 #[cfg(test)]
 mod tests {
     use super::{
-        AccessSetup, App, Connection, Drawer, KeyAction, KeymapState, Message, Mode, Section,
+        AccessSetup, App, Connection, Drawer, Job, KeyAction, KeymapState, Message, Mode, Section,
         SetupOutcome, Tab,
     };
     use crate::theme::Appearance;
+    use crate::writing::{Apply, NotWritten, Verdict, WriteOutcome};
     use iced::window;
-    use yunzii_device::{FirmwareFunction, WriteLayer};
+    use yunzii_device::{ChangeResult, FirmwareFunction, Mismatch, WriteLayer};
 
     fn connected_app() -> App {
         App {
@@ -475,11 +645,10 @@ mod tests {
     }
 
     #[test]
-    fn apply_all_does_not_pretend_to_write_key_edits_and_discard_forgets_them() {
+    fn key_edits_stay_pending_until_written_and_discard_forgets_them() {
         let mut app = app_with_keymap();
         app.apply(Message::KeySelected("Q"));
         app.apply(Message::KeyAssigned(KEY_A));
-        app.apply(Message::ApplyAllRequested);
         assert_eq!(app.pending.total(), 1);
         app.apply(Message::DiscardRequested);
         assert_eq!(app.pending.total(), 0);
@@ -492,6 +661,148 @@ mod tests {
         app.apply(Message::SearchChanged("vol".to_owned()));
         assert_eq!(app.picker.tab, Tab::Media);
         assert_eq!(app.picker.search, "vol");
+    }
+
+    fn staged_app() -> App {
+        let mut app = app_with_keymap();
+        app.apply(Message::KeySelected("Q"));
+        app.apply(Message::KeyAssigned(KEY_A));
+        app.apply(Message::KeySelected("W"));
+        app.apply(Message::KeyAssigned(KEY_A));
+        app
+    }
+
+    fn finished(app: &mut App, results: Vec<ChangeResult>) -> Option<window::Id> {
+        app.job = None;
+        app.apply(Message::WriteFinished(Box::new(WriteOutcome::Done {
+            results,
+            restore_point: "snapshot-1-0.txt".to_owned(),
+        })))
+    }
+
+    #[test]
+    fn apply_all_starts_one_write_of_the_pending_key_edits_and_freezes_them() {
+        let mut app = staged_app();
+        app.apply(Message::ApplyAllRequested);
+        assert_eq!(app.apply, Apply::Writing(2));
+        assert!(matches!(&app.job, Some(Job::Write(edits, _)) if edits.len() == 2));
+        app.apply(Message::KeySelected("E"));
+        app.apply(Message::KeyAssigned(KEY_A));
+        app.apply(Message::DiscardRequested);
+        assert_eq!(app.pending.total(), 2);
+    }
+
+    #[test]
+    fn nothing_is_written_without_a_keyboard_a_read_keymap_or_edits() {
+        let mut app = staged_app();
+        app.connection = Connection::NotFound;
+        app.apply(Message::ApplyAllRequested);
+        assert_eq!(app.apply, Apply::Idle);
+        let mut app = App::default();
+        app.apply(Message::ApplyAllRequested);
+        assert!(app.job.is_none());
+        let mut app = app_with_keymap();
+        app.apply(Message::ApplyAllRequested);
+        assert!(app.job.is_none());
+    }
+
+    #[test]
+    fn a_verified_apply_clears_the_edits_and_asks_for_a_fresh_read() {
+        let mut app = staged_app();
+        app.apply(Message::ApplyAllRequested);
+        finished(&mut app, vec![ChangeResult::Verified; 2]);
+        assert_eq!(app.pending.total(), 0);
+        assert_eq!(app.keymap, KeymapState::NotRead);
+        assert!(matches!(&app.apply, Apply::Done(report) if report.verdict() == Verdict::Verified));
+    }
+
+    #[test]
+    fn a_key_that_did_not_take_stays_pending_with_the_ones_not_tried() {
+        let mut app = staged_app();
+        app.apply(Message::ApplyAllRequested);
+        let mismatch = Mismatch {
+            expected: [0, 0, 4, 0],
+            actual: [0, 0, 0x14, 0],
+            other_entries_changed: false,
+        };
+        finished(
+            &mut app,
+            vec![
+                ChangeResult::DidNotTake(mismatch),
+                ChangeResult::NotAttempted,
+            ],
+        );
+        assert_eq!(app.pending.total(), 2);
+        app.apply(Message::DetailsToggled);
+        assert!(matches!(&app.apply, Apply::Done(report) if report.details));
+    }
+
+    #[test]
+    fn nothing_written_leaves_every_edit_and_reread_clears_the_notice() {
+        let mut app = staged_app();
+        app.apply(Message::ApplyAllRequested);
+        app.apply(Message::WriteFinished(Box::new(WriteOutcome::NotWritten(
+            NotWritten::Stale,
+        ))));
+        assert_eq!(app.apply, Apply::NotWritten(NotWritten::Stale));
+        assert_eq!(app.pending.total(), 2);
+        app.apply(Message::RereadRequested);
+        assert_eq!(app.apply, Apply::Idle);
+        assert_eq!(app.keymap, KeymapState::NotRead);
+    }
+
+    #[test]
+    fn restore_asks_first_then_puts_back_every_key_that_may_have_changed() {
+        let mut app = staged_app();
+        app.apply(Message::ApplyAllRequested);
+        finished(&mut app, vec![ChangeResult::Verified; 2]);
+        app.apply(Message::RestoreConfirmed);
+        assert!(app.job.is_none(), "no restore without confirmation");
+        app.apply(Message::RestoreAsked);
+        app.apply(Message::RestoreCancelled);
+        app.apply(Message::RestoreConfirmed);
+        assert!(app.job.is_none());
+        app.apply(Message::RestoreAsked);
+        app.apply(Message::RestoreConfirmed);
+        assert_eq!(app.apply, Apply::Restoring);
+        assert!(matches!(&app.job, Some(Job::Restore(changes)) if changes.len() == 2));
+        app.apply(Message::RestoreFinished(Ok(())));
+        assert_eq!(app.apply, Apply::Restored(2));
+        assert_eq!(app.keymap, KeymapState::NotRead);
+    }
+
+    #[test]
+    fn a_failed_restore_is_reported_and_the_keyboard_is_read_again() {
+        let mut app = staged_app();
+        app.apply(Message::ApplyAllRequested);
+        finished(&mut app, vec![ChangeResult::Verified; 2]);
+        app.apply(Message::RestoreAsked);
+        app.apply(Message::RestoreConfirmed);
+        app.apply(Message::RestoreFinished(Err("unplugged".to_owned())));
+        assert_eq!(app.apply, Apply::RestoreFailed("unplugged".to_owned()));
+        assert_eq!(app.keymap, KeymapState::NotRead);
+    }
+
+    #[test]
+    fn apply_and_close_closes_only_after_everything_was_written_and_checked() {
+        let mut app = staged_app();
+        let id = window::Id::unique();
+        app.apply(Message::CloseRequested(id));
+        assert_eq!(app.apply(Message::CloseApplyRequested), None);
+        assert_eq!(app.apply, Apply::Writing(2));
+        assert_eq!(app.apply(Message::CloseDiscardRequested), None);
+        assert_eq!(app.pending.total(), 2);
+        assert_eq!(
+            finished(&mut app, vec![ChangeResult::Verified; 2]),
+            Some(id)
+        );
+
+        let mut app = staged_app();
+        app.apply(Message::CloseRequested(id));
+        app.apply(Message::CloseApplyRequested);
+        let failed = vec![ChangeResult::NotAttempted; 2];
+        assert_eq!(finished(&mut app, failed), None);
+        assert_eq!(app.closing, Some(id));
     }
 
     #[test]

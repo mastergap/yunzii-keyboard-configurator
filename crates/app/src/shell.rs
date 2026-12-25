@@ -9,6 +9,7 @@ use iced::{Element, Fill, Theme};
 use yunzii_device::WriteLayer;
 
 use crate::access::{self, AccessSetup, Drawer, Drawers};
+use crate::apply_banner;
 use crate::assignments::KeymapState;
 use crate::catalogue::Tab;
 use crate::connection::Connection;
@@ -16,6 +17,7 @@ use crate::inspector::{Inspector, Picker};
 use crate::keyboard::{self, KeyId, KeyMarks, Keyboard};
 use crate::pending::Pending;
 use crate::theme::Appearance;
+use crate::writing::Apply;
 
 /// Shown in the top bar until profiles are read from the keyboard (ADR-0005).
 const PLACEHOLDER_PROFILE: &str = "Profile 1";
@@ -103,6 +105,8 @@ pub struct View<'a, Message> {
     pub selected_key: Option<KeyId>,
     pub marks: &'a KeyMarks,
     pub keymap: &'a KeymapState,
+    pub apply: &'a Apply,
+    pub apply_actions: apply_banner::Actions<Message>,
     pub picker: &'a Picker,
     pub on_assign: fn(yunzii_device::KeyAction) -> Message,
     pub on_reset_key: Message,
@@ -365,6 +369,9 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
     /// Empty when nothing is pending. Applying needs the keyboard: its buttons are disabled while
     /// it is gone, and the banner says the edits are kept.
     fn banner(&self) -> Element<'a, Message> {
+        if let Some(report) = apply_banner::view(self.apply, &self.apply_actions) {
+            return report;
+        }
         let Some(summary) = self.pending.banner_text() else {
             return Space::new().into();
         };

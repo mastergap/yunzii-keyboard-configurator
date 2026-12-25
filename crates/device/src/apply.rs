@@ -20,15 +20,15 @@ use crate::write::{WriteError, WriteLayer, build_key_write};
 /// asynchronously: a read right after still returns the old value, and the new one showed within
 /// about 140 ms on the maintainer's keyboard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct ReadBack {
+pub(crate) struct ReadBack {
     /// How many times the table is read at most.
-    attempts: u32,
+    pub(crate) attempts: u32,
     /// How long to wait before each read.
-    delay: Duration,
+    pub(crate) delay: Duration,
 }
 
 /// Up to about 1.5 seconds, ten times the delay that was observed.
-const READ_BACK: ReadBack = ReadBack {
+pub(crate) const READ_BACK: ReadBack = ReadBack {
     attempts: 15,
     delay: Duration::from_millis(100),
 };
@@ -122,7 +122,7 @@ pub fn apply_key<T: Transport + ?Sized>(
     apply_key_with(transport, target, action, snapshot, READ_BACK)
 }
 
-fn apply_key_with<T: Transport + ?Sized>(
+pub(crate) fn apply_key_with<T: Transport + ?Sized>(
     transport: &mut T,
     target: KeyTarget,
     action: KeyAction,
@@ -137,11 +137,7 @@ fn apply_key_with<T: Transport + ?Sized>(
         action,
     )
     .map_err(ApplyError::Build)?;
-    let table_id = match target.layer {
-        WriteLayer::Base => TableId::Base(target.profile),
-        WriteLayer::Fn if target.profile == 0 => TableId::Fn,
-        WriteLayer::Fn => return Err(ApplyError::UnverifiableProfile(target.profile)),
-    };
+    let table_id = table_of(target)?;
     let saved = snapshot.table(table_id).ok_or(ApplyError::NotInSnapshot)?;
     let live = read_table(transport, table_id).map_err(ApplyError::Read)?;
     if &live != saved {
@@ -169,6 +165,15 @@ fn apply_key_with<T: Transport + ?Sized>(
         }
     }
     Ok(outcome)
+}
+
+/// The table a target lives in.
+pub(crate) fn table_of(target: KeyTarget) -> Result<TableId, ApplyError> {
+    match target.layer {
+        WriteLayer::Base => Ok(TableId::Base(target.profile)),
+        WriteLayer::Fn if target.profile == 0 => Ok(TableId::Fn),
+        WriteLayer::Fn => Err(ApplyError::UnverifiableProfile(target.profile)),
+    }
 }
 
 fn compare(

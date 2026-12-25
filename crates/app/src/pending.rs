@@ -86,6 +86,11 @@ impl Pending {
         self.keys.iter().find(|edit| edit.target == target)
     }
 
+    /// Forgets the key edits for `targets` (they are on the keyboard now, or were restored).
+    pub fn settle(&mut self, targets: &[KeyTarget]) {
+        self.keys.retain(|edit| !targets.contains(&edit.target));
+    }
+
     /// Every key edit, in the order they were first made.
     pub fn key_edits(&self) -> &[KeyEdit] {
         &self.keys
