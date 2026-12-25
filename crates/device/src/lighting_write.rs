@@ -261,4 +261,53 @@ mod tests {
         assert_eq!(outcome, Err(LightingApplyError::Stale));
         assert_eq!(writes(&transport), 0);
     }
+
+    /// Hardware test: changes the brightness by one step, checks it, and puts the original seven
+    /// bytes back. **Writes to the keyboard.** Needs `YUNZII_ALLOW_LIGHTING_WRITE=1` and a
+    /// connected Yunzii B75 Pro; otherwise it stops without writing. The restore is always
+    /// attempted. Run it only with the maintainer present:
+    /// `YUNZII_ALLOW_LIGHTING_WRITE=1 cargo test -p yunzii-device lighting_write -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "hardware test: writes to a connected Yunzii B75 Pro"]
+    fn changes_the_brightness_one_step_and_restores_it_on_the_keyboard() {
+        use crate::lighting::read_lighting;
+        use crate::{
+            HidApiTransport, Transport, build_request, enumerate_hid_devices,
+            select_config_interface,
+        };
+
+        if std::env::var_os("YUNZII_ALLOW_LIGHTING_WRITE").is_none_or(|v| v != "1") {
+            eprintln!("YUNZII_ALLOW_LIGHTING_WRITE=1 is not set: nothing was written");
+            return;
+        }
+        let devices = enumerate_hid_devices().unwrap();
+        let mut transport =
+            HidApiTransport::open(select_config_interface(&devices).unwrap()).unwrap();
+        let bracket = |transport: &mut HidApiTransport, command| {
+            transport
+                .send_feature_report(&build_request(command, 0, 0))
+                .unwrap();
+            transport.get_feature_report().unwrap();
+        };
+        bracket(&mut transport, 0x85);
+        let original = read_lighting(&mut transport).unwrap();
+        let step = if original.brightness() > 0 {
+            original.brightness() - 1
+        } else {
+            1
+        };
+        let changed = original.with_brightness(step).unwrap();
+        let snapshot = Snapshot::of_lighting(1, original);
+        let applied = apply_lighting(&mut transport, &changed, &snapshot);
+        let restored = restore_lighting(&mut transport, &changed, &snapshot);
+        let after = read_lighting(&mut transport);
+        bracket(&mut transport, 0x86);
+        eprintln!(
+            "brightness {} -> {step}: applied {applied:?}, restored {restored:?}",
+            original.brightness()
+        );
+        assert_eq!(applied, Ok(LightingWriteOutcome::Verified));
+        assert_eq!(restored, Ok(LightingWriteOutcome::Verified));
+        assert_eq!(after, Ok(original));
+    }
 }
