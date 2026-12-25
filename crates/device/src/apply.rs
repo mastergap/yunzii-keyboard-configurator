@@ -7,6 +7,7 @@
 //! entry is noticed as well as one that did not take.
 
 use std::fmt;
+use std::time::Duration;
 
 use crate::keymap::{
     COLUMNS, ENTRY_LEN, KeyAction, KeyTable, KeymapError, ROWS, TableId, read_table,
@@ -14,6 +15,23 @@ use crate::keymap::{
 use crate::snapshot::Snapshot;
 use crate::transport::{Transport, TransportError};
 use crate::write::{WriteError, WriteLayer, build_key_write};
+
+/// How long to wait for a write to show up when reading it back. The keyboard applies a write
+/// asynchronously: a read right after still returns the old value, and the new one showed within
+/// about 140 ms on the maintainer's keyboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ReadBack {
+    /// How many times the table is read at most.
+    attempts: u32,
+    /// How long to wait before each read.
+    delay: Duration,
+}
+
+/// Up to about 1.5 seconds, ten times the delay that was observed.
+const READ_BACK: ReadBack = ReadBack {
+    attempts: 15,
+    delay: Duration::from_millis(100),
+};
 
 /// The key to change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,6 +119,16 @@ pub fn apply_key<T: Transport + ?Sized>(
     action: KeyAction,
     snapshot: &Snapshot,
 ) -> Result<KeyWriteOutcome, ApplyError> {
+    apply_key_with(transport, target, action, snapshot, READ_BACK)
+}
+
+fn apply_key_with<T: Transport + ?Sized>(
+    transport: &mut T,
+    target: KeyTarget,
+    action: KeyAction,
+    snapshot: &Snapshot,
+    read_back: ReadBack,
+) -> Result<KeyWriteOutcome, ApplyError> {
     let frame = build_key_write(
         target.layer,
         target.profile,
@@ -127,8 +155,20 @@ pub fn apply_key<T: Transport + ?Sized>(
     transport
         .send_feature_report(&frame)
         .map_err(ApplyError::Write)?;
-    let after = read_table(transport, table_id).map_err(ApplyError::ReadBack)?;
-    Ok(compare(&live, &after, target, expected))
+    let mut outcome = KeyWriteOutcome::Unchanged;
+    for _ in 0..read_back.attempts.max(1) {
+        std::thread::sleep(read_back.delay);
+        let after = read_table(transport, table_id).map_err(ApplyError::ReadBack)?;
+        outcome = compare(&live, &after, target, expected);
+        match outcome {
+            KeyWriteOutcome::Mismatch(Mismatch {
+                other_entries_changed: false,
+                ..
+            }) => {}
+            _ => break,
+        }
+    }
+    Ok(outcome)
 }
 
 fn compare(
@@ -156,12 +196,13 @@ fn compare(
 
 #[cfg(test)]
 mod tests {
-    use super::{ApplyError, KeyTarget, KeyWriteOutcome, Mismatch, apply_key};
+    use super::{ApplyError, KeyTarget, KeyWriteOutcome, Mismatch, ReadBack, apply_key_with};
     use crate::keymap::{FirmwareFunction, KeyAction, KeyTable, KeymapError, TABLE_BYTES, TableId};
     use crate::report::{FEATURE_REPORT_LEN, Report};
     use crate::snapshot::Snapshot;
     use crate::transport::{MockTransport, TransportError};
     use crate::write::{WriteError, WriteLayer};
+    use std::time::Duration;
 
     const Q: KeyTarget = KeyTarget {
         layer: WriteLayer::Fn,
@@ -200,6 +241,21 @@ mod tests {
 
     fn script(tables: &[&KeyTable]) -> MockTransport {
         MockTransport::with_replies(tables.iter().flat_map(|table| pages(table)))
+    }
+
+    const QUICK: ReadBack = ReadBack {
+        attempts: 3,
+        delay: Duration::ZERO,
+    };
+
+    /// [`super::apply_key`] without the waiting between read-backs.
+    fn apply_key(
+        transport: &mut MockTransport,
+        target: KeyTarget,
+        action: KeyAction,
+        snapshot: &Snapshot,
+    ) -> Result<KeyWriteOutcome, ApplyError> {
+        apply_key_with(transport, target, action, snapshot, QUICK)
     }
 
     fn commands(transport: &MockTransport) -> Vec<u8> {
@@ -256,9 +312,43 @@ mod tests {
     }
 
     #[test]
+    fn a_write_that_shows_up_late_is_waited_for() {
+        let (before, after) = (plain(), with_q([3, 0, 0x6F, 0]));
+        let mut transport = script(&[&before, &before, &after]);
+        let outcome = apply_key(
+            &mut transport,
+            Q,
+            KeyAction::Consumer(0x6F),
+            &snapshot_of(before),
+        );
+        assert_eq!(outcome, Ok(KeyWriteOutcome::Verified));
+        let mut expected = vec![0x90; 6];
+        expected.push(0x15);
+        expected.extend([0x90; 12]);
+        assert_eq!(commands(&transport), expected, "one write, two read-backs");
+    }
+
+    #[test]
+    fn a_write_that_never_shows_up_is_read_back_a_few_times_then_reported() {
+        let before = plain();
+        let mut transport = script(&[&before, &before, &before, &before]);
+        let outcome = apply_key(
+            &mut transport,
+            Q,
+            KeyAction::Consumer(0x6F),
+            &snapshot_of(before),
+        );
+        assert!(matches!(outcome, Ok(KeyWriteOutcome::Mismatch(_))));
+        let sent = commands(&transport);
+        assert_eq!(sent.iter().position(|c| *c == 0x15), Some(6));
+        assert_eq!(sent.iter().rposition(|c| *c == 0x15), Some(6), "one write");
+        assert_eq!(sent.len(), 6 + 1 + 18, "three read-backs");
+    }
+
+    #[test]
     fn a_write_that_did_not_take_is_reported_with_both_values() {
         let before = plain();
-        let mut transport = script(&[&before, &before]);
+        let mut transport = script(&[&before, &before, &before, &before]);
         let outcome = apply_key(
             &mut transport,
             Q,
@@ -390,9 +480,10 @@ mod tests {
             return;
         }
         let snapshot = snapshot_of(original.clone());
-        let assigned = apply_key(&mut transport, Q, KeyAction::Consumer(0x6F), &snapshot);
+        let assigned = super::apply_key(&mut transport, Q, KeyAction::Consumer(0x6F), &snapshot);
         let live = read_table(&mut transport, TableId::Fn).unwrap();
-        let restored = apply_key(&mut transport, Q, KeyAction::Unassigned, &snapshot_of(live));
+        let restored =
+            super::apply_key(&mut transport, Q, KeyAction::Unassigned, &snapshot_of(live));
         bracket(&mut transport, 0x86);
         assert_eq!(assigned, Ok(KeyWriteOutcome::Verified));
         assert_eq!(restored, Ok(KeyWriteOutcome::Verified));
