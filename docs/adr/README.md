@@ -19,6 +19,7 @@ Template: [template.md](template.md).
 | 0009 | [Key assignment view and edit model](0009-key-assignment-view-and-edit-model.md) | Accepted | Implemented | [UX 0004](../ux/0004-key-assignment/README.md) |
 | 0010 | [Profile switching in the app](0010-profile-switching-in-the-app.md) | Accepted | Implemented | [UX 0005](../ux/0005-profile-switching/README.md) |
 | 0011 | [Fn layer overview](0011-fn-layer-overview.md) | Accepted | Implemented | [UX 0006](../ux/0006-fn-layer-overview/README.md) |
+| 0012 | [Lighting view and write](0012-lighting-view-and-write.md) | Proposed | Not started | [UX 0007](../ux/0007-lighting/README.md) |
 
 ## Legend
 

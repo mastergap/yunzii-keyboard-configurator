@@ -1,6 +1,6 @@
 # UX 0007: Lighting
 
-- **Status:** Open
+- **Status:** Decided (2026-12-25)
 - **Date:** 2026-12-25
 - **For:** the Lighting section of the shell ([UX 0001](../0001-app-shell/README.md)); the write model of [UX 0003](../0003-apply-verification-and-restore/README.md); [ADR-0008](../../adr/0008-writing-to-the-keyboard.md) (the `0x07` lighting write, not implemented yet)
 
@@ -66,4 +66,14 @@ edits and lighting are applied separately; the global banner is not used for lig
 
 ## Decision
 
-_Not decided yet. Choose an option or a mix, then run `/ux-decide 0007 <choice>`._
+**Option A** ([option-a.html](option-a.html)), chosen by the maintainer on 2026-12-25.
+
+- **Why:** lighting changes behave like key edits: unsaved until **Apply all**, one restore point,
+  one Restore. It reuses the banner of UX 0003 and avoids a stream of writes while exploring.
+- **Tweaks:** none to the mockup. The ADR makes the honesty rules strict: a control is editable
+  only where its encoding was captured (see ADR-0012).
+- **Open questions, answered by defaults** (change them in the ADR if wrong): lighting and key
+  edits share one restore point when applied together; Rainbow stays visible as "soon".
+- **Not chosen:** B (live with Undo) writes the keyboard's saved state on every click and is the
+  most work; C (page-level Apply) adds a second apply flow.
+- **ADR:** [0012](../../adr/0012-lighting-view-and-write.md) (Proposed).
