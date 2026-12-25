@@ -11,6 +11,7 @@ mod enumerate;
 mod hid_transport;
 mod keymap;
 mod lighting;
+mod lighting_write;
 mod model;
 mod profile;
 mod protocol;
@@ -30,6 +31,9 @@ pub use keymap::{
 };
 pub use lighting::{
     Direction, Effect, LightingError, LightingState, MAX_LEVEL, build_lighting_write, read_lighting,
+};
+pub use lighting_write::{
+    LightingApplyError, LightingWriteOutcome, apply_lighting, restore_lighting,
 };
 pub use model::{DeviceInfo, SelectionError, select_config_interface};
 pub use profile::{ProfileError, SwitchOutcome, read_active_profile, switch_profile};
