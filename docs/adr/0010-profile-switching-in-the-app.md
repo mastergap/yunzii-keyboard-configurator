@@ -1,7 +1,7 @@
 # 0010. Profile switching in the app
 
 - **Status:** Accepted
-- **Implementation:** In progress
+- **Implementation:** Implemented
 - **Date:** 2026-12-25
 - **Supersedes / Superseded by:** —
 - **UX reference:** [UX 0005](../ux/0005-profile-switching/README.md) (Decided: Option A, a profile switch in the top bar)
@@ -85,7 +85,7 @@ Option A.
 - [x] Per-profile pending edits and the banner wording (switching neither applies nor discards): edits carry their profile, a profile button shows its unsaved count, and the switch confirmation says unsaved changes are kept
 - [x] The top-bar switch, the background switch job and its states (switching, verified, did not switch, error). Not yet run against the real keyboard
 - [x] ~~Apply all writes the edits of profiles that are not in use~~ Dropped: a `0x13` write always goes to the active profile's table whatever its profile byte says (two hardware runs, 2026-12-25), so Apply all writes only the edits of the profile in use and says the others wait for that profile
-- [ ] Refuse a write whose target profile is not the active one, in the device layer (read `0x85` before the first write of `apply_changes`), so a caller cannot write to the wrong profile by passing another index
+- [x] Refuse a write whose target profile is not the active one, in the device layer (`apply_key`, `apply_changes` and `restore_changes` read `0x85` first and refuse with `NotActiveProfile`, sending nothing else), so a caller cannot write to the wrong profile by passing another index
 - [x] The Fn layer section for a profile other than Profile 1 (read-only notice) (staging is refused and the inspector says "The Fn layer can only be changed on Profile 1 for now." for a selected key)
 - [x] An opt-in hardware test of `switch_profile` over the three profiles, restoring the original profile (needs the maintainer's consent each run). Run once on 2026-12-25 with consent: Profile 1 to 2 to 3 and back, each switch verified by the read-back
 
@@ -97,3 +97,4 @@ Option A.
 - 2026-12-25 — Hardware test of `switch_profile` (opt-in, `YUNZII_ALLOW_PROFILE_SWITCH=1`) run with the maintainer's consent: Profiles 2 and 3 verified by the `0x85` read-back, original profile restored. The profile read-back for Profile 3 is `85 02`
 - 2026-12-25 — Tried to write to a profile that is not in use on hardware (maintainer's consent): the write with profile byte 1 landed in the active profile's table; restored and verified. Code for writing other profiles dropped; Apply all stays limited to the profile in use
 - 2026-12-25 — Second hardware run (Profile 2 active, profile byte 0): the write landed in table 1. Conclusion: a `0x13` write always goes to the active profile's table. Writing other profiles' edits dropped; a device-layer guard added as a new item. A possible later flow (switch to the profile, write, switch back) would need its own decision
+- 2026-12-25 — Device-layer guard: `apply_key`, `apply_changes` and `restore_changes` read the active profile first and refuse a target on another profile. Every checklist item is done. The app's whole flow (switch, pick a key, Apply, Restore) has not been run on the real keyboard

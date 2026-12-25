@@ -5,9 +5,11 @@
 //! verify stops the batch: the keys after it are not touched.
 
 use crate::apply::{
-    ApplyError, KeyTarget, KeyWriteOutcome, Mismatch, READ_BACK, ReadBack, apply_key_with, table_of,
+    ApplyError, KeyTarget, KeyWriteOutcome, Mismatch, READ_BACK, ReadBack, apply_key_with,
+    check_active, table_of,
 };
 use crate::keymap::KeyAction;
+use crate::profile::read_active_profile;
 use crate::snapshot::{Snapshot, capture};
 use crate::transport::Transport;
 
@@ -73,12 +75,21 @@ pub(crate) fn apply_changes_with<T: Transport + ?Sized>(
     snapshot: &Snapshot,
     read_back: ReadBack,
 ) -> Vec<ChangeResult> {
+    if changes.is_empty() {
+        return Vec::new();
+    }
+    let active = read_active_profile(transport);
     let mut expected = snapshot.clone();
     let mut results = Vec::with_capacity(changes.len());
     let mut stopped = false;
     for change in changes {
         if stopped {
             results.push(ChangeResult::NotAttempted);
+            continue;
+        }
+        if let Err(error) = check_active(&active, change.target) {
+            stopped = true;
+            results.push(ChangeResult::Refused(error));
             continue;
         }
         let result = match apply_key_with(
@@ -137,6 +148,10 @@ pub(crate) fn restore_changes_with<T: Transport + ?Sized>(
     now: u64,
     read_back: ReadBack,
 ) -> Vec<ChangeResult> {
+    if changes.is_empty() {
+        return Vec::new();
+    }
+    let active = read_active_profile(transport);
     let mut results = Vec::with_capacity(changes.len());
     let mut stopped = false;
     for change in changes {
@@ -144,7 +159,10 @@ pub(crate) fn restore_changes_with<T: Transport + ?Sized>(
             results.push(ChangeResult::NotAttempted);
             continue;
         }
-        let result = restore_one(transport, *change, now, read_back);
+        let result = match check_active(&active, change.target) {
+            Ok(()) => restore_one(transport, *change, now, read_back),
+            Err(error) => ChangeResult::Refused(error),
+        };
         stopped = !result.is_done();
         results.push(result);
     }
@@ -233,8 +251,19 @@ mod tests {
             .collect()
     }
 
+    /// The reply to `0x85` while `profile` is active.
+    fn state(profile: u8) -> Report {
+        let mut bytes = [0u8; FEATURE_REPORT_LEN];
+        bytes[0] = 0x85;
+        bytes[1] = profile;
+        Report::from_slice(&bytes).unwrap()
+    }
+
+    /// Profile 1 is active, then the tables are read in order.
     fn script(tables: &[&KeyTable]) -> MockTransport {
-        MockTransport::with_replies(tables.iter().flat_map(|table| pages(table)))
+        MockTransport::with_replies(
+            std::iter::once(Ok(state(0))).chain(tables.iter().flat_map(|table| pages(table))),
+        )
     }
 
     fn writes(transport: &MockTransport) -> usize {
@@ -309,7 +338,8 @@ mod tests {
     #[test]
     fn a_connection_lost_after_the_write_is_unknown() {
         let t0 = table(&[]);
-        let mut replies = pages(&t0);
+        let mut replies = vec![Ok(state(0))];
+        replies.extend(pages(&t0));
         replies.push(Err(TransportError::Disconnected));
         let mut transport = MockTransport::with_replies(replies);
         let results = apply_changes_with(&mut transport, &[change(1, 0x04)], &snapshot(&t0), QUICK);
@@ -357,7 +387,8 @@ mod tests {
 
     #[test]
     fn a_failed_restore_stops_and_says_so() {
-        let mut transport = MockTransport::with_replies([Err(TransportError::Disconnected)]);
+        let mut transport =
+            MockTransport::with_replies([Ok(state(0)), Err(TransportError::Disconnected)]);
         let results = restore_changes_with(
             &mut transport,
             &[change(1, 0x04), change(2, 0x05)],
@@ -370,6 +401,79 @@ mod tests {
         ));
         assert_eq!(results[1], ChangeResult::NotAttempted);
         assert_eq!(writes(&transport), 0);
+    }
+
+    fn base_change(profile: u8) -> KeyChange {
+        KeyChange {
+            target: KeyTarget {
+                layer: WriteLayer::Base,
+                profile,
+                column: 1,
+                row: 2,
+            },
+            action: KeyAction::Keyboard(0x04),
+        }
+    }
+
+    #[test]
+    fn a_change_for_a_profile_that_is_not_in_use_is_refused_and_stops_the_batch() {
+        let t0 = table(&[]);
+        let mut transport = MockTransport::with_replies([Ok(state(0))]);
+        let results = apply_changes_with(
+            &mut transport,
+            &[base_change(1), base_change(0)],
+            &snapshot(&t0),
+            QUICK,
+        );
+        assert_eq!(
+            results,
+            [
+                ChangeResult::Refused(ApplyError::NotActiveProfile {
+                    wanted: 1,
+                    active: 0
+                }),
+                ChangeResult::NotAttempted
+            ]
+        );
+        assert_eq!(transport.sent().len(), 1);
+    }
+
+    #[test]
+    fn a_restore_for_a_profile_that_is_not_in_use_is_refused_before_any_table_is_read() {
+        let mut transport = MockTransport::with_replies([Ok(state(1))]);
+        let results = restore_changes_with(&mut transport, &[base_change(0)], 5, QUICK);
+        assert_eq!(
+            results,
+            [ChangeResult::Refused(ApplyError::NotActiveProfile {
+                wanted: 0,
+                active: 1
+            })]
+        );
+        assert_eq!(transport.sent().len(), 1);
+    }
+
+    #[test]
+    fn an_unreadable_active_profile_refuses_everything_and_sends_nothing_but_the_read() {
+        let t0 = table(&[]);
+        let mut transport = MockTransport::with_replies([Err(TransportError::Disconnected)]);
+        let results = apply_changes_with(&mut transport, &[change(1, 0x04)], &snapshot(&t0), QUICK);
+        assert!(matches!(
+            results[0],
+            ChangeResult::Refused(ApplyError::ActiveProfile(_))
+        ));
+        assert_eq!(writes(&transport), 0);
+        assert_eq!(transport.sent().len(), 1);
+    }
+
+    #[test]
+    fn nothing_is_read_for_an_empty_batch() {
+        let mut transport = MockTransport::default();
+        assert_eq!(
+            apply_changes_with(&mut transport, &[], &snapshot(&table(&[])), QUICK),
+            []
+        );
+        assert_eq!(restore_changes_with(&mut transport, &[], 5, QUICK), []);
+        assert_eq!(transport.sent(), []);
     }
 
     /// Hardware test: writes to the connected keyboard. Opt-in: `#[ignore]` and
