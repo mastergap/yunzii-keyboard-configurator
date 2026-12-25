@@ -10,6 +10,7 @@ mod batch;
 mod enumerate;
 mod hid_transport;
 mod keymap;
+mod lighting;
 mod model;
 mod profile;
 mod protocol;
@@ -26,6 +27,9 @@ pub use hid_transport::HidApiTransport;
 pub use keymap::{
     BASE_LAYERS, COLUMNS, FirmwareFunction, KeyAction, KeyTable, KeymapError, ROWS, TABLE_BYTES,
     TableId, read_table,
+};
+pub use lighting::{
+    Direction, Effect, LightingError, LightingState, MAX_LEVEL, build_lighting_write, read_lighting,
 };
 pub use model::{DeviceInfo, SelectionError, select_config_interface};
 pub use profile::{ProfileError, SwitchOutcome, read_active_profile, switch_profile};
