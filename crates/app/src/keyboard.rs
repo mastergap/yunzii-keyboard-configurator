@@ -427,13 +427,10 @@ mod tests {
 
     use iced::{Point, Size};
 
-    use yunzii_device::{FirmwareFunction, KeyAction, KeyTable};
+    use yunzii_device::{FirmwareFunction, KeyAction};
 
     use super::{KeyKind, KeyMarks, Scale, layout};
-
-    const CAPTURE: &str = include_str!(
-        "../../../docs/research/protocol/captures/2026-12-17-read-device-configuration.txt"
-    );
+    use crate::testdata::captured_base_table;
 
     const EPSILON: f32 = 1e-4;
 
@@ -453,29 +450,6 @@ mod tests {
             .collect();
         assert_eq!(knobs.len(), 1);
         assert_eq!(knobs[0].row, 0);
-    }
-
-    fn decode_hex(hex: &str) -> Vec<u8> {
-        (0..hex.len())
-            .step_by(2)
-            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
-            .collect()
-    }
-
-    /// Base layer 0 as recorded from the keyboard (first read of each page).
-    fn captured_base_table() -> KeyTable {
-        let mut pages: Vec<Option<Vec<u8>>> = vec![None; 6];
-        for line in CAPTURE.lines().filter(|l| !l.starts_with('#')) {
-            let mut fields = line.split_whitespace().skip(1);
-            let request = decode_hex(fields.next().unwrap());
-            let mut reply = decode_hex(fields.next().unwrap_or(""));
-            reply.resize(64, 0);
-            if request[0] == 0x89 && request[1] == 0 && usize::from(request[2]) < 6 {
-                pages[usize::from(request[2])].get_or_insert(reply);
-            }
-        }
-        let bytes: Vec<u8> = pages.into_iter().flat_map(Option::unwrap).collect();
-        KeyTable::from_bytes(&bytes).unwrap()
     }
 
     /// The HID keyboard usage each drawn key must hold in the table.

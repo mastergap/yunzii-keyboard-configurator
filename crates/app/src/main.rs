@@ -4,10 +4,13 @@
 
 mod access;
 mod assignments;
+mod catalogue;
 mod connection;
 mod keyboard;
 mod pending;
 mod shell;
+#[cfg(test)]
+mod testdata;
 mod theme;
 
 use access::{AccessSetup, Drawer, Drawers, SetupOutcome};

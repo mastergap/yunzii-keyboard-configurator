@@ -6,6 +6,7 @@ use yunzii_device::{
     read_table, select_config_interface,
 };
 
+use crate::catalogue::name_of;
 use crate::keyboard::Key;
 
 /// The tables the Keys section shows: base layer 0 (Profile 1) and the Fn layer.
@@ -88,12 +89,16 @@ pub async fn read_in_background() -> Result<Box<Keymap>, String> {
         .unwrap_or_else(|_| Err("the keymap reader stopped unexpectedly".to_owned()))
 }
 
-/// The raw meaning of an entry, until the name catalogue (ADR-0009) gives it a proper name.
+fn named_or(action: KeyAction, raw: impl FnOnce() -> String) -> String {
+    name_of(action).map_or_else(raw, str::to_owned)
+}
+
+/// The name of an entry from the catalogue, or its raw meaning when it has no name.
 pub fn describe(action: KeyAction) -> String {
     match action {
         KeyAction::Unassigned => "Nothing".to_owned(),
-        KeyAction::Keyboard(usage) => format!("Keyboard usage {usage:#04x}"),
-        KeyAction::Consumer(usage) => format!("Media usage {usage:#06x}"),
+        KeyAction::Keyboard(usage) => named_or(action, || format!("Keyboard usage {usage:#04x}")),
+        KeyAction::Consumer(usage) => named_or(action, || format!("Media usage {usage:#06x}")),
         KeyAction::Function(function) => format!("Firmware function: {function:?}"),
         KeyAction::Special { kind, data } => {
             format!(
@@ -110,38 +115,10 @@ pub fn describe(action: KeyAction) -> String {
 
 #[cfg(test)]
 mod tests {
-    use yunzii_device::{
-        FirmwareFunction, KeyAction, KeymapError, MockTransport, Report, TransportError,
-    };
+    use yunzii_device::{FirmwareFunction, KeyAction, KeymapError, MockTransport, TransportError};
 
     use super::{KeymapState, describe, read_keymap};
-
-    const CAPTURE: &str = include_str!(
-        "../../../docs/research/protocol/captures/2026-12-17-read-device-configuration.txt"
-    );
-
-    fn decode_hex(hex: &str) -> Vec<u8> {
-        (0..hex.len())
-            .step_by(2)
-            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
-            .collect()
-    }
-
-    /// The recorded replies of the first read of each page of `command` / `layer`.
-    fn captured_pages(command: u8, layer: u8) -> Vec<Report> {
-        let mut pages: Vec<Option<Report>> = vec![None; 6];
-        for line in CAPTURE.lines().filter(|l| !l.starts_with('#')) {
-            let mut fields = line.split_whitespace().skip(1);
-            let request = decode_hex(fields.next().unwrap());
-            let mut reply = decode_hex(fields.next().unwrap_or(""));
-            reply.resize(64, 0);
-            if request[0] == command && request[1] == layer && usize::from(request[2]) < 6 {
-                pages[usize::from(request[2])]
-                    .get_or_insert_with(|| Report::from_slice(&reply).unwrap());
-            }
-        }
-        pages.into_iter().map(Option::unwrap).collect()
-    }
+    use crate::testdata::captured_pages;
 
     fn captured_transport() -> MockTransport {
         MockTransport::with_replies(
@@ -200,8 +177,10 @@ mod tests {
     #[test]
     fn every_entry_shape_has_a_readable_description() {
         assert_eq!(describe(KeyAction::Unassigned), "Nothing");
-        assert_eq!(describe(KeyAction::Keyboard(0x29)), "Keyboard usage 0x29");
-        assert_eq!(describe(KeyAction::Consumer(0xE9)), "Media usage 0x00e9");
+        assert_eq!(describe(KeyAction::Keyboard(0x29)), "Esc");
+        assert_eq!(describe(KeyAction::Consumer(0xE9)), "Volume up");
+        assert_eq!(describe(KeyAction::Keyboard(0xF0)), "Keyboard usage 0xf0");
+        assert_eq!(describe(KeyAction::Consumer(0x1234)), "Media usage 0x1234");
         assert_eq!(
             describe(KeyAction::Function(FirmwareFunction::Fn)),
             "Firmware function: Fn"
