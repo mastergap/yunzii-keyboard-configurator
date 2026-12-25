@@ -101,7 +101,7 @@ Option A.
 ## Implementation plan
 
 - [x] `LightingState` decode and encode, `read_lighting` and `build_lighting_write`, byte-exact against the captured `0x07` frames (all 11) and the keyboard's own `0x87` reply. The `Other` refusal lives in `with_effect` (an `Other` effect can only come from a read), so a state read with an uncaptured effect can still have its brightness or speed written; a reply with speed or brightness above 4 or a play mode above 1 is refused
-- [ ] Snapshot with an optional lighting state (schema bump, old files still load) and the store tests
+- [x] Snapshot with an optional lighting state (schema bump, old files still load) and the store tests
 - [ ] `apply_lighting` and `restore_lighting`: stale check, send, read-back poll, per-result outcome, mock-tested
 - [ ] Opt-in hardware test of the write (brightness one step, restore the original seven bytes), run with the maintainer's consent
 - [ ] The app reads the lighting state with the keymap; pending lighting edit; banner count; Apply all and Restore include it
@@ -111,3 +111,4 @@ Option A.
 
 - 2026-12-25 — Proposed, after UX 0007 was decided (Option A)
 - 2026-12-25 — Accepted by the maintainer. Step 1: `lighting.rs` in `crates/device` (state, read, frame). Nothing sends the write yet
+- 2026-12-25 — Step 2: the snapshot format gains an optional `lighting` line (version 2; version 1 files still load and are still written when there is no lighting) and `capture_with_lighting` reads the state before the tables

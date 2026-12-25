@@ -112,6 +112,11 @@ impl LightingState {
         }
         let mut data = [0u8; DATA_LEN];
         data.copy_from_slice(&bytes[1..=DATA_LEN]);
+        Self::from_data(data)
+    }
+
+    /// The state of seven data bytes, refused when a value is not one the keyboard has.
+    pub(crate) fn from_data(data: [u8; DATA_LEN]) -> Result<Self, LightingError> {
         let valid =
             data[SPEED] <= MAX_LEVEL && data[BRIGHTNESS] <= MAX_LEVEL && data[MODE] >> 4 <= 1;
         if valid {
@@ -119,6 +124,11 @@ impl LightingState {
         } else {
             Err(LightingError::UnexpectedReply)
         }
+    }
+
+    /// The seven data bytes exactly as read.
+    pub(crate) const fn data(self) -> [u8; DATA_LEN] {
+        self.data
     }
 
     /// The effect, or [`Effect::Other`] with the byte as read.

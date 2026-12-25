@@ -35,7 +35,9 @@ pub use model::{DeviceInfo, SelectionError, select_config_interface};
 pub use profile::{ProfileError, SwitchOutcome, read_active_profile, switch_profile};
 pub use protocol::build_request;
 pub use report::{FEATURE_REPORT_LEN, Report, ReportError};
-pub use snapshot::{CaptureError, MAX_SNAPSHOT_BYTES, Snapshot, SnapshotError, capture};
+pub use snapshot::{
+    CaptureError, MAX_SNAPSHOT_BYTES, Snapshot, SnapshotError, capture, capture_with_lighting,
+};
 pub use store::{KEEP, LoadError, SnapshotStore, load, snapshot_dir_from};
 pub use transport::{MockTransport, Transport, TransportError};
 pub use write::{WriteError, WriteLayer, build_key_write, build_profile_switch};
