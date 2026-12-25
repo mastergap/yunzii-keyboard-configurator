@@ -5,6 +5,7 @@
 //! abstraction with a real ([`HidApiTransport`]) and a scripted ([`MockTransport`]) implementation. Protocol commands are added only once they are backed by captures
 //! (ADR-0005).
 
+mod apply;
 mod enumerate;
 mod hid_transport;
 mod keymap;
@@ -16,6 +17,7 @@ mod store;
 mod transport;
 mod write;
 
+pub use apply::{ApplyError, KeyTarget, KeyWriteOutcome, Mismatch, apply_key};
 pub use enumerate::{EnumerationError, enumerate_hid_devices};
 pub use hid_transport::HidApiTransport;
 pub use keymap::{
