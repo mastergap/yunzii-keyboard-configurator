@@ -105,7 +105,7 @@ host plus a note.
 - [x] Manual-commands view with Copy (Details and Manual commands drawers in the banner; always open without `pkexec`; `access.rs`, `shell.rs`)
 - [x] Flatpak: hide the pkexec action, show host commands (sandbox detected by `/.flatpak-info`; Details and Manual commands stay, with a note to run them on the host)
 - [ ] `.deb`/`.rpm`/Arch packages install the rule to `/usr/lib/udev/rules.d/` (with ADR-0003)
-- [ ] Update `docs/linux-udev.md` and the README
+- [x] Update `docs/linux-udev.md` and the README
 - [ ] CI: `udevadm verify` on the rule
 
 ## Changelog
@@ -119,3 +119,4 @@ host plus a note.
 - 2026-12-24 — Set-up action in the access banner (confirm, pkexec, outcomes, rescan)
 - 2026-12-25 — Manual-commands and Details drawers with a Copy button
 - 2026-12-25 — Inside Flatpak the app hides Set up access and shows the host commands with a note
+- 2026-12-25 — `docs/linux-udev.md` and the README describe the in-app setup, manual and Flatpak routes
