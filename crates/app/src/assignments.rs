@@ -4,20 +4,22 @@
 use std::fmt;
 
 use yunzii_device::{
-    HidApiTransport, KeyAction, KeyTable, KeymapError, ProfileError, TableId, Transport,
-    WriteLayer, enumerate_hid_devices, read_active_profile, read_table, select_config_interface,
+    Effect, HidApiTransport, KeyAction, KeyTable, KeymapError, LightingError, LightingState,
+    ProfileError, TableId, Transport, WriteLayer, enumerate_hid_devices, read_active_profile,
+    read_lighting, read_table, select_config_interface,
 };
 
 use crate::catalogue::name_of;
 use crate::keyboard::{Key, KeyKind};
 
-/// The tables the Keys section shows: the base layer of the profile the keyboard is using, and
-/// the Fn layer (ADR-0010).
+/// What the keyboard holds: the base layer of the profile it is using, the Fn layer (ADR-0010)
+/// and the lighting state (ADR-0012).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Keymap {
     profile: u8,
     base: KeyTable,
     fn_layer: KeyTable,
+    lighting: LightingState,
 }
 
 impl Keymap {
@@ -33,6 +35,11 @@ impl Keymap {
             TableId::Fn => Some(&self.fn_layer),
             TableId::Base(_) => None,
         }
+    }
+
+    /// The lighting state as it was read, all seven bytes.
+    pub const fn lighting(&self) -> LightingState {
+        self.lighting
     }
 
     /// Whether the app may stage edits on `layer`. The Fn layer can only be read back, and so
@@ -99,6 +106,8 @@ pub enum ReadError {
     Profile(ProfileError),
     /// A table could not be read.
     Table(KeymapError),
+    /// The lighting state could not be read.
+    Lighting(LightingError),
 }
 
 impl fmt::Display for ReadError {
@@ -106,6 +115,7 @@ impl fmt::Display for ReadError {
         match self {
             Self::Profile(error) => write!(f, "reading the active profile failed: {error}"),
             Self::Table(error) => error.fmt(f),
+            Self::Lighting(error) => write!(f, "reading the lighting failed: {error}"),
         }
     }
 }
@@ -116,7 +126,8 @@ impl From<KeymapError> for ReadError {
     }
 }
 
-/// Reads the active profile, then its base table and the Fn table, over `transport`. Any failed
+/// Reads the active profile, then its base table, the Fn table and the lighting state, over
+/// `transport`. Any failed
 /// or malformed reply fails the whole read, so a half-read keymap is never shown and Profile 1
 /// is never assumed.
 ///
@@ -129,6 +140,7 @@ pub fn read_keymap<T: Transport + ?Sized>(transport: &mut T) -> Result<Keymap, R
         profile,
         base: read_table(transport, TableId::Base(profile))?,
         fn_layer: read_table(transport, TableId::Fn)?,
+        lighting: read_lighting(transport).map_err(ReadError::Lighting)?,
     })
 }
 
@@ -188,6 +200,48 @@ pub fn describe(action: KeyAction) -> String {
     }
 }
 
+/// The fields that differ between two lighting states, as the Details table shows them: what
+/// the keyboard had and what was written, for example `("brightness 4", "brightness 3")`.
+pub fn describe_lighting_change(was: LightingState, now: LightingState) -> (String, String) {
+    let mut before = Vec::new();
+    let mut after = Vec::new();
+    let mut note = |changed: bool, old: String, new: String| {
+        if changed {
+            before.push(old);
+            after.push(new);
+        }
+    };
+    let effect = |state: &LightingState| match state.effect() {
+        Effect::Wave => "Wave".to_owned(),
+        Effect::ColorSpring => "Color Spring".to_owned(),
+        Effect::Other(byte) => format!("effect {byte:#04x}"),
+    };
+    note(was.effect() != now.effect(), effect(&was), effect(&now));
+    note(
+        was.speed() != now.speed(),
+        format!("speed {}", was.speed()),
+        format!("speed {}", now.speed()),
+    );
+    note(
+        was.brightness() != now.brightness(),
+        format!("brightness {}", was.brightness()),
+        format!("brightness {}", now.brightness()),
+    );
+    let direction = |state: &LightingState| format!("{:?}", state.direction()).to_lowercase();
+    note(
+        was.direction() != now.direction(),
+        direction(&was),
+        direction(&now),
+    );
+    let hex = |[r, g, b]: [u8; 3]| format!("#{r:02X}{g:02X}{b:02X}");
+    note(
+        was.colour() != now.colour(),
+        hex(was.colour()),
+        hex(now.colour()),
+    );
+    (before.join(", "), after.join(", "))
+}
+
 #[cfg(test)]
 mod tests {
     use yunzii_device::{
@@ -196,13 +250,14 @@ mod tests {
     };
 
     use super::{KeymapState, ReadError, describe, read_keymap};
-    use crate::testdata::{captured_pages, state_reply};
+    use crate::testdata::{captured_pages, lighting_reply, state_reply};
 
     fn captured_transport() -> MockTransport {
         MockTransport::with_replies(
             std::iter::once(state_reply(0x85, 0))
                 .chain(captured_pages(0x89, 0))
                 .chain(captured_pages(0x90, 0))
+                .chain([lighting_reply()])
                 .map(Ok),
         )
     }
@@ -225,7 +280,7 @@ mod tests {
         );
         assert!(keymap.fn_action(key("Q")).is_some());
         assert_eq!(keymap.profile(), 0);
-        assert_eq!(transport.sent().len(), 13);
+        assert_eq!(transport.sent().len(), 14);
     }
 
     #[test]
@@ -233,6 +288,7 @@ mod tests {
         let replies = std::iter::once(state_reply(0x85, 1))
             .chain(captured_pages(0x89, 1))
             .chain(captured_pages(0x90, 0))
+            .chain([lighting_reply()])
             .map(Ok);
         let mut transport = MockTransport::with_replies(replies);
         let keymap = read_keymap(&mut transport).unwrap();
@@ -249,6 +305,7 @@ mod tests {
         let replies = std::iter::once(state_reply(0x85, 1))
             .chain(captured_pages(0x89, 0))
             .chain(captured_pages(0x90, 0))
+            .chain([lighting_reply()])
             .map(Ok);
         let profile_two = read_keymap(&mut MockTransport::with_replies(replies)).unwrap();
         assert!(profile_two.can_edit(WriteLayer::Base));
@@ -341,6 +398,51 @@ mod tests {
         assert_eq!(
             describe(KeyAction::Unknown([1, 2, 3, 4])),
             "Unrecognised entry 01 02 03 04"
+        );
+    }
+
+    #[test]
+    fn the_lighting_state_is_read_after_the_tables_with_every_byte() {
+        let mut transport = captured_transport();
+        let keymap = read_keymap(&mut transport).unwrap();
+        let lighting = keymap.lighting();
+        assert_eq!(lighting.brightness(), 4);
+        assert_eq!(lighting.colour(), [0xB0, 0x56, 0x03]);
+        assert_eq!(transport.sent()[13].as_bytes()[0], 0x87);
+    }
+
+    #[test]
+    fn a_lighting_read_that_fails_fails_the_whole_read() {
+        let mut replies: Vec<_> = std::iter::once(state_reply(0x85, 0))
+            .chain(captured_pages(0x89, 0))
+            .chain(captured_pages(0x90, 0))
+            .map(Ok)
+            .collect();
+        replies.push(Err(TransportError::Disconnected));
+        let result = read_keymap(&mut MockTransport::with_replies(replies));
+        assert!(matches!(result, Err(ReadError::Lighting(_))));
+    }
+
+    #[test]
+    fn a_lighting_change_is_described_by_the_fields_that_differ() {
+        use super::describe_lighting_change;
+        use yunzii_device::Effect;
+        let read = crate::testdata::captured_keymap().lighting();
+        let dimmer = read.with_brightness(2).unwrap();
+        assert_eq!(
+            describe_lighting_change(read, dimmer),
+            ("brightness 4".to_owned(), "brightness 2".to_owned())
+        );
+        let other = read
+            .with_effect(Effect::Wave)
+            .unwrap()
+            .with_colour([1, 2, 3]);
+        assert_eq!(
+            describe_lighting_change(read, other),
+            (
+                "Color Spring, #B05603".to_owned(),
+                "Wave, #010203".to_owned()
+            )
         );
     }
 }

@@ -26,12 +26,11 @@ use iced::theme::Mode;
 use iced::{Element, Subscription, Task, Theme, window};
 use inspector::Picker;
 use keyboard::{KeyId, KeyMarks};
-use pending::KeyEdit;
-use pending::Pending;
+use pending::{KeyEdit, LightingEdit, Pending};
 use shell::Section;
 use switching::Switch;
 use theme::ThemeState;
-use writing::{Apply, NotWritten, WriteOutcome};
+use writing::{Apply, LightingRestore, NotWritten, WriteOutcome};
 use yunzii_device::{BASE_LAYERS, KeyAction, KeyChange, KeyTarget, SwitchOutcome};
 
 /// Window and application title.
@@ -58,13 +57,15 @@ struct App {
     job: Option<Job>,
     /// The edits of the write or restore that is running.
     in_flight: Vec<KeyEdit>,
+    /// The lighting edit of the write or restore that is running.
+    in_flight_lighting: Option<LightingEdit>,
 }
 
 /// Work for the keyboard that `update` starts in the background.
 #[derive(Debug)]
 enum Job {
-    Write(Vec<KeyEdit>, Box<Keymap>),
-    Restore(Vec<KeyChange>),
+    Write(Vec<KeyEdit>, Option<LightingEdit>, Box<Keymap>),
+    Restore(Vec<KeyChange>, Option<LightingRestore>),
     Switch(u8),
 }
 
@@ -127,6 +128,7 @@ impl App {
             switch: Switch::default(),
             job: None,
             in_flight: Vec::new(),
+            in_flight_lighting: None,
         };
         let read = app.start_reading();
         let theme = iced::system::theme().map(Message::SystemThemeChanged);
@@ -147,12 +149,12 @@ impl App {
             return Task::perform(access::run_setup_in_background(), Message::SetupFinished);
         }
         let job = match self.job.take() {
-            Some(Job::Write(edits, keymap)) => Task::perform(
-                async move { writing::write_in_background(edits, keymap).await },
+            Some(Job::Write(edits, lighting, keymap)) => Task::perform(
+                async move { writing::write_in_background(edits, lighting, keymap).await },
                 |outcome| Message::WriteFinished(Box::new(outcome)),
             ),
-            Some(Job::Restore(changes)) => Task::perform(
-                writing::restore_in_background(changes),
+            Some(Job::Restore(changes, lighting)) => Task::perform(
+                writing::restore_in_background(changes, lighting),
                 Message::RestoreFinished,
             ),
             Some(Job::Switch(profile)) => {
@@ -310,10 +312,14 @@ impl App {
             Message::RestoreConfirmed => self.begin_restore(),
             Message::RestoreFinished(result) => {
                 let targets: Vec<KeyTarget> = self.in_flight.drain(..).map(|e| e.target).collect();
+                let lighting = self.in_flight_lighting.take();
                 self.apply = match result {
                     Ok(()) => {
                         self.pending.settle(&targets);
-                        Apply::Restored(targets.len())
+                        if lighting.is_some() {
+                            self.pending.settle_lighting();
+                        }
+                        Apply::Restored(targets.len() + usize::from(lighting.is_some()))
                     }
                     Err(reason) => Apply::RestoreFailed(reason),
                 };
@@ -385,7 +391,8 @@ impl App {
             .filter(|edit| edit.target.profile == shown)
             .copied()
             .collect();
-        if edits.is_empty() {
+        let lighting = self.pending.lighting_edit();
+        if edits.is_empty() && lighting.is_none() {
             if self.pending.total() > 0 {
                 self.apply = Apply::NotWritten(NotWritten::Failed(format!(
                     "Your unsaved changes belong to another profile; switch back to it to apply them (the keyboard is on {}).",
@@ -394,14 +401,16 @@ impl App {
             }
             return;
         }
-        self.apply = Apply::Writing(edits.len());
+        self.apply = Apply::Writing(edits.len() + usize::from(lighting.is_some()));
         self.in_flight.clone_from(&edits);
-        self.job = Some(Job::Write(edits, keymap.clone()));
+        self.in_flight_lighting = lighting;
+        self.job = Some(Job::Write(edits, lighting, keymap.clone()));
     }
 
     /// Keeps what a write did: verified edits leave the pending list, the rest stay.
     fn write_finished(&mut self, outcome: WriteOutcome) -> Option<window::Id> {
         let edits = std::mem::take(&mut self.in_flight);
+        let lighting_edit = self.in_flight_lighting.take();
         match outcome {
             WriteOutcome::NotWritten(reason) => {
                 self.apply = Apply::NotWritten(reason);
@@ -409,11 +418,20 @@ impl App {
             }
             WriteOutcome::Done {
                 results,
+                lighting,
                 restore_point,
             } => {
-                let report = writing::Report::new(edits, results, restore_point);
+                let lighting = lighting_edit.zip(lighting);
+                let report = writing::Report::new(edits, results, lighting, restore_point);
                 let settled: Vec<KeyTarget> = report.settled().map(|edit| edit.target).collect();
                 self.pending.settle(&settled);
+                if report
+                    .lighting
+                    .as_ref()
+                    .is_some_and(|(_, result)| result.is_done())
+                {
+                    self.pending.settle_lighting();
+                }
                 let verified = report.verdict() == writing::Verdict::Verified;
                 self.apply = Apply::Done(Box::new(report));
                 self.keymap = KeymapState::NotRead;
@@ -434,9 +452,11 @@ impl App {
             return;
         }
         let changes = report.undo();
+        let lighting = report.undo_lighting();
         self.in_flight.clone_from(&report.edits);
+        self.in_flight_lighting = report.lighting.as_ref().map(|(edit, _)| *edit);
         self.apply = Apply::Restoring;
-        self.job = Some(Job::Restore(changes));
+        self.job = Some(Job::Restore(changes, lighting));
     }
 
     /// Looks for the keyboard again and lets the access banner react to the result.
@@ -544,7 +564,7 @@ mod tests {
         SetupOutcome, Switch, SwitchOutcome, Tab,
     };
     use crate::theme::Appearance;
-    use crate::writing::{Apply, NotWritten, Verdict, WriteOutcome};
+    use crate::writing::{Apply, LightingResult, NotWritten, Verdict, WriteOutcome};
     use iced::window;
     use yunzii_device::{ChangeResult, FirmwareFunction, KeyTarget, Mismatch, WriteLayer};
 
@@ -669,6 +689,7 @@ mod tests {
         let replies = std::iter::once(crate::testdata::state_reply(0x85, 1))
             .chain(crate::testdata::captured_pages(0x89, 0))
             .chain(crate::testdata::captured_pages(0x90, 0))
+            .chain([crate::testdata::lighting_reply()])
             .map(Ok);
         let keymap = crate::assignments::read_keymap(
             &mut yunzii_device::MockTransport::with_replies(replies),
@@ -879,6 +900,7 @@ mod tests {
         app.job = None;
         app.apply(Message::WriteFinished(Box::new(WriteOutcome::Done {
             results,
+            lighting: None,
             restore_point: "snapshot-1-0.txt".to_owned(),
         })))
     }
@@ -888,7 +910,7 @@ mod tests {
         let mut app = staged_app();
         app.apply(Message::ApplyAllRequested);
         assert_eq!(app.apply, Apply::Writing(2));
-        assert!(matches!(&app.job, Some(Job::Write(edits, _)) if edits.len() == 2));
+        assert!(matches!(&app.job, Some(Job::Write(edits, _, _)) if edits.len() == 2));
         app.apply(Message::KeySelected("E"));
         app.apply(Message::KeyAssigned(KEY_A));
         app.apply(Message::DiscardRequested);
@@ -968,7 +990,7 @@ mod tests {
         app.apply(Message::RestoreAsked);
         app.apply(Message::RestoreConfirmed);
         assert_eq!(app.apply, Apply::Restoring);
-        assert!(matches!(&app.job, Some(Job::Restore(changes)) if changes.len() == 2));
+        assert!(matches!(&app.job, Some(Job::Restore(changes, _)) if changes.len() == 2));
         app.apply(Message::RestoreFinished(Ok(())));
         assert_eq!(app.apply, Apply::Restored(2));
         assert_eq!(app.keymap, KeymapState::NotRead);
@@ -1122,5 +1144,106 @@ mod tests {
         app.connection = Connection::Detected;
         app.connection_changed();
         assert_eq!(app.drawers.open(), None);
+    }
+
+    fn app_with_lighting_edit() -> App {
+        let mut app = app_with_keymap();
+        let KeymapState::Loaded(keymap) = &app.keymap else {
+            panic!("a keymap is loaded");
+        };
+        let read = keymap.lighting();
+        app.pending
+            .set_lighting(read.with_brightness(2).unwrap(), read);
+        app
+    }
+
+    fn lighting_done(app: &mut App, result: LightingResult) {
+        app.job = None;
+        app.apply(Message::WriteFinished(Box::new(WriteOutcome::Done {
+            results: Vec::new(),
+            lighting: Some(result),
+            restore_point: "snapshot-1-0.txt".to_owned(),
+        })));
+    }
+
+    #[test]
+    fn apply_all_writes_a_lighting_edit_on_its_own_and_freezes_it() {
+        let mut app = app_with_lighting_edit();
+        assert_eq!(
+            app.pending.banner_text().as_deref(),
+            Some("1 unsaved change in Lighting")
+        );
+        app.apply(Message::ApplyAllRequested);
+        assert_eq!(app.apply, Apply::Writing(1));
+        assert!(matches!(
+            &app.job,
+            Some(Job::Write(edits, Some(_), _)) if edits.is_empty()
+        ));
+        app.apply(Message::DiscardRequested);
+        assert_eq!(app.pending.total(), 1);
+    }
+
+    #[test]
+    fn keys_and_lighting_are_one_write() {
+        let mut app = staged_app();
+        let KeymapState::Loaded(keymap) = &app.keymap else {
+            panic!("a keymap is loaded");
+        };
+        let read = keymap.lighting();
+        app.pending
+            .set_lighting(read.with_brightness(2).unwrap(), read);
+        app.apply(Message::ApplyAllRequested);
+        assert_eq!(app.apply, Apply::Writing(3));
+        assert!(matches!(
+            &app.job,
+            Some(Job::Write(edits, Some(_), _)) if edits.len() == 2
+        ));
+    }
+
+    #[test]
+    fn a_verified_lighting_write_clears_the_edit() {
+        let mut app = app_with_lighting_edit();
+        app.apply(Message::ApplyAllRequested);
+        lighting_done(&mut app, LightingResult::Verified);
+        assert_eq!(app.pending.total(), 0);
+        assert!(matches!(&app.apply, Apply::Done(report) if report.verdict() == Verdict::Verified));
+    }
+
+    #[test]
+    fn lighting_that_did_not_take_stays_pending_and_can_be_restored() {
+        let mut app = app_with_lighting_edit();
+        app.apply(Message::ApplyAllRequested);
+        lighting_done(&mut app, LightingResult::DidNotTake);
+        assert_eq!(app.pending.total(), 1);
+        app.apply(Message::RestoreAsked);
+        app.apply(Message::RestoreConfirmed);
+        assert_eq!(app.apply, Apply::Restoring);
+        assert!(matches!(
+            &app.job,
+            Some(Job::Restore(changes, Some(_))) if changes.is_empty()
+        ));
+        app.apply(Message::RestoreFinished(Ok(())));
+        assert_eq!(app.apply, Apply::Restored(1));
+        assert_eq!(app.pending.total(), 0);
+    }
+
+    #[test]
+    fn a_failed_lighting_restore_keeps_the_edit() {
+        let mut app = app_with_lighting_edit();
+        app.apply(Message::ApplyAllRequested);
+        lighting_done(&mut app, LightingResult::Verified);
+        app.pending.set_lighting(
+            captured_lighting().with_brightness(1).unwrap(),
+            captured_lighting(),
+        );
+        app.apply(Message::RestoreAsked);
+        app.apply(Message::RestoreConfirmed);
+        app.apply(Message::RestoreFinished(Err("no".to_owned())));
+        assert_eq!(app.apply, Apply::RestoreFailed("no".to_owned()));
+        assert_eq!(app.pending.total(), 1);
+    }
+
+    fn captured_lighting() -> yunzii_device::LightingState {
+        crate::testdata::captured_keymap().lighting()
     }
 }

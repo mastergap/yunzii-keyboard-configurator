@@ -44,11 +44,20 @@ pub fn state_reply(command: u8, profile: u8) -> Report {
     Report::from_slice(&bytes).unwrap()
 }
 
-/// The recorded base layer 0 and Fn layer as a keymap read while Profile 1 is active.
+/// The keyboard's own reply to `0x87`: Color Spring, speed 0, brightness 4, inward, RGB 176, 86, 3.
+pub fn lighting_reply() -> Report {
+    let mut bytes = [0u8; 64];
+    bytes[..8].copy_from_slice(&[0x87, 0x0B, 0x04, 0x04, 0x11, 0xB0, 0x56, 0x03]);
+    Report::from_slice(&bytes).unwrap()
+}
+
+/// The recorded base layer 0 and Fn layer and the lighting state as a keymap read while Profile 1
+/// is active.
 pub fn captured_keymap() -> Keymap {
     let replies = std::iter::once(state_reply(0x85, 0))
         .chain(captured_pages(0x89, 0))
         .chain(captured_pages(0x90, 0))
+        .chain([lighting_reply()])
         .map(Ok);
     read_keymap(&mut MockTransport::with_replies(replies)).unwrap()
 }
