@@ -19,7 +19,7 @@ pub struct Actions<Message> {
 
 /// How serious the banner looks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Tone {
+pub(crate) enum Tone {
     Busy,
     Good,
     Bad,
@@ -169,7 +169,7 @@ fn done_content(report: &Report) -> Content {
     }
 }
 
-fn tone_style(tone: Tone) -> fn(&Theme) -> container::Style {
+pub(crate) fn tone_style(tone: Tone) -> fn(&Theme) -> container::Style {
     match tone {
         Tone::Busy => |theme| {
             let palette = theme.extended_palette();

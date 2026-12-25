@@ -6,7 +6,7 @@
 use iced::widget::{Space, button, canvas, column, container, row, rule, text};
 use iced::{Element, Fill, Theme};
 
-use yunzii_device::WriteLayer;
+use yunzii_device::{BASE_LAYERS, WriteLayer};
 
 use crate::access::{self, AccessSetup, Drawer, Drawers};
 use crate::apply_banner;
@@ -16,6 +16,7 @@ use crate::connection::Connection;
 use crate::inspector::{Inspector, Picker};
 use crate::keyboard::{self, KeyId, KeyMarks, Keyboard};
 use crate::pending::Pending;
+use crate::switching::{self, Switch};
 use crate::theme::Appearance;
 use crate::writing::Apply;
 
@@ -104,6 +105,9 @@ pub struct View<'a, Message> {
     pub keymap: &'a KeymapState,
     pub apply: &'a Apply,
     pub apply_actions: apply_banner::Actions<Message>,
+    pub switch: &'a Switch,
+    pub switch_actions: switching::Actions<Message>,
+    pub on_profile: fn(u8) -> Message,
     pub picker: &'a Picker,
     pub on_assign: fn(yunzii_device::KeyAction) -> Message,
     pub on_reset_key: Message,
@@ -133,6 +137,7 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
         let main = column![
             self.top_bar(),
             self.access_banner(),
+            self.switch_banner(),
             self.banner(),
             self.content()
         ]
@@ -178,7 +183,7 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
         let bar = row![
             text(self.section.label()).size(22),
             Space::new().width(Fill),
-            text(profile_label(self.keymap)),
+            self.profile_switch(),
             chip(format!("{dot} {}", self.connection.label())),
             button("Rescan")
                 .style(button::secondary)
@@ -190,6 +195,36 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
         .spacing(12)
         .align_y(iced::Center);
         column![container(bar).padding(12).width(Fill), rule::horizontal(1)].into()
+    }
+
+    /// The three profile buttons (UX 0005 Option A). The one the keyboard is using is filled; a
+    /// count marks a profile with unsaved edits. Pressing one switches the keyboard at once.
+    fn profile_switch(&self) -> Element<'a, Message> {
+        let shown = self.keymap.profile();
+        let usable = shown.is_some() && self.connection.is_detected() && !self.busy();
+        let buttons = (0..BASE_LAYERS).map(|profile| {
+            let unsaved = self.pending.key_edits_on(profile);
+            let label = if unsaved == 0 {
+                switching::name(profile)
+            } else {
+                format!("{} ● {unsaved}", switching::name(profile))
+            };
+            let style = if shown == Some(profile) {
+                button::primary
+            } else {
+                button::secondary
+            };
+            button(text(label))
+                .style(style)
+                .on_press_maybe(usable.then(|| (self.on_profile)(profile)))
+                .into()
+        });
+        row(buttons).spacing(4).into()
+    }
+
+    /// Whether a write, restore or switch is running.
+    const fn busy(&self) -> bool {
+        matches!(self.apply, Apply::Writing(_) | Apply::Restoring) || self.switch.is_running()
     }
 
     /// The banner for a keyboard that is found but cannot be opened, and for the setup that fixes
@@ -365,6 +400,11 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
     /// The sticky unsaved-changes banner, or the close prompt while the window is asked to close.
     /// Empty when nothing is pending. Applying needs the keyboard: its buttons are disabled while
     /// it is gone, and the banner says the edits are kept.
+    fn switch_banner(&self) -> Element<'a, Message> {
+        switching::view(self.switch, self.pending.total(), &self.switch_actions)
+            .unwrap_or_else(|| Space::new().into())
+    }
+
     fn banner(&self) -> Element<'a, Message> {
         if let Some(report) = apply_banner::view(self.apply, &self.apply_actions) {
             return report;
@@ -507,14 +547,6 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
 }
 
 /// Amber background shared by the banners.
-/// The top bar's profile text: the profile the keyboard is using, or why it is not known.
-fn profile_label(keymap: &KeymapState) -> String {
-    keymap.profile().map_or_else(
-        || "Profile: unknown".to_owned(),
-        |profile| format!("Profile: {}", u16::from(profile) + 1),
-    )
-}
-
 fn warning_style(theme: &Theme) -> container::Style {
     let palette = theme.extended_palette();
     container::Style {

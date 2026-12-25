@@ -49,7 +49,7 @@ Option A.
    apply or discard them. Apply all writes each edit to its own profile (ADR-0008).
 3. **The switch.** A three-way switch in the top bar (UX 0005). Pressing a profile runs
    `switch_profile` in the background. While it runs, the switch and the key edits are disabled and
-   the keyboard picture is dimmed with "Switching the keyboard to Profile N…". Results:
+   a banner says "Switching the keyboard to Profile N…" (the keyboard picture is not dimmed; edits and Rescan are ignored until it ends). Results:
    - `Verified` or `Unchanged`: the keymap of that profile is read and shown, and a short
      confirmation is displayed;
    - `DidNotTake`: the app keeps showing the profile the keyboard reports and says so, with Try
@@ -82,8 +82,9 @@ Option A.
 ## Implementation plan
 
 - [x] Read the active profile on connect and Rescan; read that profile's base table; Keys and edits follow it (`read_keymap` reads `0x85` first; edits target that profile; the top bar shows it; marks show only the shown profile's edits)
-- [ ] Per-profile pending edits and the banner wording (switching neither applies nor discards)
-- [ ] The top-bar switch, the background switch job and its states (switching, verified, did not switch, error)
+- [x] Per-profile pending edits and the banner wording (switching neither applies nor discards): edits carry their profile, a profile button shows its unsaved count, and the switch confirmation says unsaved changes are kept
+- [x] The top-bar switch, the background switch job and its states (switching, verified, did not switch, error). Not yet run against the real keyboard
+- [ ] Apply all writes the edits of profiles that are not in use (until then it writes only the edits of the profile in use and says the others wait for that profile)
 - [x] The Fn layer section for a profile other than Profile 1 (read-only notice) (staging is refused and the inspector says "The Fn layer can only be changed on Profile 1 for now." for a selected key)
 - [ ] An opt-in hardware test of `switch_profile` over the three profiles, restoring the original profile (needs the maintainer's consent each run)
 
@@ -91,3 +92,4 @@ Option A.
 
 - 2026-12-25 — Proposed, after UX 0005 was decided (Option A)
 - 2026-12-25 — Accepted by the maintainer. Step 1: the app reads the active profile with the keymap, Keys and edits follow it, the Fn layer is read-only unless Profile 1 is active. Not yet run against the real keyboard
+- 2026-12-25 — Step 3: the top-bar switch with its background job and banner states. Apply all writes only the edits of the profile in use for now (new unticked item). Not yet run against the real keyboard

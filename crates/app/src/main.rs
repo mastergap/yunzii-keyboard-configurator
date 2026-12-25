@@ -11,6 +11,7 @@ mod inspector;
 mod keyboard;
 mod pending;
 mod shell;
+mod switching;
 #[cfg(test)]
 mod testdata;
 mod theme;
@@ -27,9 +28,10 @@ use keyboard::{KeyId, KeyMarks};
 use pending::KeyEdit;
 use pending::Pending;
 use shell::Section;
+use switching::Switch;
 use theme::ThemeState;
-use writing::{Apply, WriteOutcome};
-use yunzii_device::{KeyAction, KeyChange, KeyTarget};
+use writing::{Apply, NotWritten, WriteOutcome};
+use yunzii_device::{BASE_LAYERS, KeyAction, KeyChange, KeyTarget, SwitchOutcome};
 
 /// Window and application title.
 const APP_TITLE: &str = "B75 Configurator";
@@ -50,6 +52,7 @@ struct App {
     keymap: KeymapState,
     picker: Picker,
     apply: Apply,
+    switch: Switch,
     /// The next thing to run on the keyboard, picked up by `update`.
     job: Option<Job>,
     /// The edits of the write or restore that is running.
@@ -61,6 +64,7 @@ struct App {
 enum Job {
     Write(Vec<KeyEdit>, Box<Keymap>),
     Restore(Vec<KeyChange>),
+    Switch(u8),
 }
 
 /// Everything that can happen in the UI.
@@ -98,6 +102,9 @@ enum Message {
     DetailsToggled,
     ApplyDismissed,
     RereadRequested,
+    ProfileSelected(u8),
+    SwitchFinished(u8, Result<SwitchOutcome, String>),
+    SwitchDismissed,
 }
 
 impl App {
@@ -116,6 +123,7 @@ impl App {
             keymap: KeymapState::default(),
             picker: Picker::default(),
             apply: Apply::default(),
+            switch: Switch::default(),
             job: None,
             in_flight: Vec::new(),
         };
@@ -146,6 +154,11 @@ impl App {
                 writing::restore_in_background(changes),
                 Message::RestoreFinished,
             ),
+            Some(Job::Switch(profile)) => {
+                Task::perform(switching::switch_in_background(profile), move |result| {
+                    Message::SwitchFinished(profile, result)
+                })
+            }
             None => Task::none(),
         };
         Task::batch([job, self.start_reading()])
@@ -188,7 +201,12 @@ impl App {
             Message::SectionSelected(section) => self.section = section,
             Message::ThemeToggled => self.theme.toggle(),
             Message::SystemThemeChanged(mode) => self.theme.set_system(mode),
-            Message::RescanRequested => self.rescan(),
+            // The keyboard is busy with a switch; reading it now would interleave with it.
+            Message::RescanRequested => {
+                if !self.switch.is_running() {
+                    self.rescan();
+                }
+            }
             Message::SetupRequested => {
                 self.access.request();
                 self.drawers.close();
@@ -220,6 +238,9 @@ impl App {
             | Message::DetailsToggled
             | Message::ApplyDismissed
             | Message::RereadRequested
+            | Message::ProfileSelected(_)
+            | Message::SwitchFinished(..)
+            | Message::SwitchDismissed
             | Message::TabSelected(_)
             | Message::SearchChanged(_)) => return self.keys_and_writing(message),
             Message::CloseRequested(id) => {
@@ -307,6 +328,16 @@ impl App {
                 self.apply = Apply::Idle;
                 self.keymap = KeymapState::NotRead;
             }
+            Message::ProfileSelected(profile) => self.begin_switch(profile),
+            Message::SwitchFinished(wanted, result) => {
+                self.switch = Switch::finished(wanted, result);
+                self.keymap = KeymapState::NotRead;
+            }
+            Message::SwitchDismissed => {
+                if !self.switch.is_running() {
+                    self.switch = Switch::Idle;
+                }
+            }
             Message::TabSelected(tab) => self.picker.tab = tab,
             Message::SearchChanged(search) => self.picker.search = search,
             // Edits are frozen while a write or restore runs.
@@ -315,9 +346,25 @@ impl App {
         None
     }
 
-    /// Whether a write or restore is running: edits are frozen until it ends.
+    /// Whether a write, restore or profile switch is running: edits are frozen until it ends.
     const fn busy(&self) -> bool {
-        matches!(self.apply, Apply::Writing(_) | Apply::Restoring)
+        matches!(self.apply, Apply::Writing(_) | Apply::Restoring) || self.switch.is_running()
+    }
+
+    /// Starts switching the keyboard to `profile`, when there is a keyboard, a read keymap and
+    /// nothing else is running. A switch is written at once and is not an unsaved change.
+    fn begin_switch(&mut self, profile: u8) {
+        let Some(shown) = self.keymap.profile() else {
+            return;
+        };
+        if self.busy() || !self.connection.is_detected() || profile >= BASE_LAYERS {
+            return;
+        }
+        if profile == shown {
+            return;
+        }
+        self.switch = Switch::Switching(profile);
+        self.job = Some(Job::Switch(profile));
     }
 
     /// Starts writing the pending key edits, when there is a keyboard, a read keymap and
@@ -326,8 +373,24 @@ impl App {
         let KeymapState::Loaded(keymap) = &self.keymap else {
             return;
         };
-        let edits = self.pending.key_edits().to_vec();
-        if self.busy() || !self.connection.is_detected() || edits.is_empty() {
+        if self.busy() || !self.connection.is_detected() {
+            return;
+        }
+        let shown = keymap.profile();
+        let edits: Vec<KeyEdit> = self
+            .pending
+            .key_edits()
+            .iter()
+            .filter(|edit| edit.target.profile == shown)
+            .copied()
+            .collect();
+        if edits.is_empty() {
+            if self.pending.total() > 0 {
+                self.apply = Apply::NotWritten(NotWritten::Failed(format!(
+                    "Your unsaved changes belong to another profile; switch back to it to apply them (the keyboard is on {}).",
+                    switching::name(shown)
+                )));
+            }
             return;
         }
         self.apply = Apply::Writing(edits.len());
@@ -432,6 +495,12 @@ impl App {
                 dismiss: Message::ApplyDismissed,
                 reread: Message::RereadRequested,
             },
+            switch: &self.switch,
+            switch_actions: switching::Actions {
+                retry: Message::ProfileSelected,
+                dismiss: Message::SwitchDismissed,
+            },
+            on_profile: Message::ProfileSelected,
             picker: &self.picker,
             on_assign: Message::KeyAssigned,
             on_reset_key: Message::ResetKeyRequested,
@@ -471,12 +540,12 @@ fn main() -> iced::Result {
 mod tests {
     use super::{
         AccessSetup, App, Connection, Drawer, Job, KeyAction, KeymapState, Message, Mode, Section,
-        SetupOutcome, Tab,
+        SetupOutcome, Switch, SwitchOutcome, Tab,
     };
     use crate::theme::Appearance;
     use crate::writing::{Apply, NotWritten, Verdict, WriteOutcome};
     use iced::window;
-    use yunzii_device::{ChangeResult, FirmwareFunction, Mismatch, WriteLayer};
+    use yunzii_device::{ChangeResult, FirmwareFunction, KeyTarget, Mismatch, WriteLayer};
 
     fn connected_app() -> App {
         App {
@@ -617,6 +686,102 @@ mod tests {
         app.apply(Message::KeySelected("Q"));
         app.apply(Message::KeyAssigned(KEY_A));
         assert_eq!(app.pending.key_edits()[0].target.profile, 1);
+    }
+
+    #[test]
+    fn choosing_another_profile_starts_a_switch_and_freezes_edits() {
+        let mut app = app_with_keymap();
+        app.apply(Message::ProfileSelected(1));
+        assert_eq!(app.switch, Switch::Switching(1));
+        assert!(matches!(app.job, Some(Job::Switch(1))));
+        assert!(app.busy());
+        app.apply(Message::KeySelected("Q"));
+        app.apply(Message::KeyAssigned(KEY_A));
+        assert_eq!(app.pending.total(), 0);
+    }
+
+    #[test]
+    fn nothing_is_switched_to_the_shown_profile_a_missing_profile_or_without_a_keyboard() {
+        let mut app = app_with_keymap();
+        app.apply(Message::ProfileSelected(0));
+        app.apply(Message::ProfileSelected(3));
+        assert_eq!((&app.switch, app.job.is_none()), (&Switch::Idle, true));
+        let mut app = App::default();
+        app.apply(Message::ProfileSelected(1));
+        assert_eq!((&app.switch, app.job.is_none()), (&Switch::Idle, true));
+        let mut app = app_with_keymap();
+        app.connection = Connection::NotFound;
+        app.apply(Message::ProfileSelected(1));
+        assert_eq!(app.switch, Switch::Idle);
+    }
+
+    #[test]
+    fn a_second_switch_waits_for_the_first_and_rescan_is_ignored_meanwhile() {
+        let mut app = app_with_keymap();
+        app.apply(Message::ProfileSelected(1));
+        app.job = None;
+        app.apply(Message::ProfileSelected(2));
+        assert_eq!(app.switch, Switch::Switching(1));
+        assert!(app.job.is_none());
+        app.apply(Message::RescanRequested);
+        assert_eq!(app.switch, Switch::Switching(1));
+        assert!(matches!(app.keymap, KeymapState::Loaded(_)));
+    }
+
+    #[test]
+    fn a_finished_switch_reports_and_reads_the_keyboard_again_keeping_unsaved_edits() {
+        let mut app = app_with_keymap();
+        app.apply(Message::KeySelected("Q"));
+        app.apply(Message::KeyAssigned(KEY_A));
+        app.apply(Message::ProfileSelected(1));
+        app.apply(Message::SwitchFinished(1, Ok(SwitchOutcome::Verified)));
+        assert_eq!(app.switch, Switch::Verified(1));
+        assert_eq!(app.keymap, KeymapState::NotRead);
+        assert_eq!(app.pending.total(), 1);
+        assert!(!app.busy());
+    }
+
+    #[test]
+    fn a_switch_that_did_not_take_or_failed_is_reported_and_can_be_dismissed() {
+        let mut app = app_with_keymap();
+        app.apply(Message::ProfileSelected(1));
+        app.apply(Message::SwitchFinished(
+            1,
+            Ok(SwitchOutcome::DidNotTake { actual: 0 }),
+        ));
+        assert_eq!(
+            app.switch,
+            Switch::DidNotTake {
+                wanted: 1,
+                actual: 0
+            }
+        );
+        app.apply(Message::SwitchDismissed);
+        assert_eq!(app.switch, Switch::Idle);
+        app.apply(Message::SwitchFinished(1, Err("gone".to_owned())));
+        assert_eq!(app.switch, Switch::Failed("gone".to_owned()));
+    }
+
+    #[test]
+    fn apply_all_only_writes_edits_of_the_profile_in_use() {
+        let mut app = app_on_profile_two();
+        app.pending.set_key(
+            KeyTarget {
+                layer: WriteLayer::Base,
+                profile: 0,
+                column: 1,
+                row: 2,
+            },
+            KEY_A,
+            KeyAction::Keyboard(0x14),
+        );
+        app.apply(Message::ApplyAllRequested);
+        assert!(app.job.is_none());
+        assert!(matches!(
+            app.apply,
+            Apply::NotWritten(NotWritten::Failed(_))
+        ));
+        assert_eq!(app.pending.total(), 1);
     }
 
     #[test]
