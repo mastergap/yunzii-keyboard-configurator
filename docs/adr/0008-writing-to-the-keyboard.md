@@ -122,8 +122,8 @@ Option B, with these rules:
 
 - [x] Write encoders for `0x13` and `0x15` in `crates/device`, byte-exact against the captured frames, with the reset refusal (`write.rs`: `build_key_write` builds frames only; the profile is bounded to `0..3` structurally, the mapping of profiles 2 and 3 is still unconfirmed)
 - [x] Snapshot: read the affected tables, save and load them (versioned text format with strict parsing and a 16 KiB limit in `snapshot.rs`; `store.rs` saves atomically, owner-only on Unix, in the user's data directory, keeps the newest 10, refuses symlinks on load)
-- [ ] Apply a changed base-layer key: read, snapshot, write, read back, per-entry result; supervised hardware test (`apply_key` in `apply.rs` is done and covers both layers with a mock transport; the Fn + Q hardware test exists but has not been run yet, and the base layer is not exercised on hardware)
-- [ ] Same for the Fn layer
+- [ ] Apply a changed base-layer key: read, snapshot, write, read back, per-entry result; supervised hardware test (`apply_key` in `apply.rs` covers both layers and is tested with a mock transport; the base layer has not been written on hardware yet)
+- [x] Same for the Fn layer (hardware test run on 2026-12-25: Fn + Q set to Brightness Up, verified, restored, whole table identical; the first run showed that a write takes effect after a short delay, so the read-back polls)
 - [ ] `0x05` profile switch (encoder, read-back through the active-profile read)
 - [ ] `0x07` lighting with read-modify-write that keeps unknown bytes
 - [ ] UX proposal and decision for the verification-failed and restore states, then wire them into Apply
@@ -136,3 +136,4 @@ Option B, with these rules:
 - 2026-12-25 — Key-write frame encoders added (frames only, nothing is sent), reset refused
 - 2026-12-25 — Snapshots: format, capture through read commands only, and an on-disk store (newest 10 kept). Nothing is wired into the app yet
 - 2026-12-25 — `apply_key`: read, check against the snapshot, write one key, read the whole table back and compare; nothing is sent when anything before the write is wrong. An opt-in hardware test (Fn + Q) exists but has not been run. Not wired into the app
+- 2026-12-25 — First hardware write (Fn + Q, then restored). The keyboard applies a write after about 140 ms, so `apply_key` polls the read-back; the first run read back too early, reported a false mismatch and did not restore the key (put back by hand afterwards)

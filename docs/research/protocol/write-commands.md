@@ -84,6 +84,15 @@ Clicking "Custom Color" already sends a lighting write (before any colour is pic
 Chrome's native colour popup, not page HTML, so automation cannot type in its number fields; its
 number fields sit exactly where the page's "Restore Factory Settings" link is in a window of that size.
 
+## A write takes effect a moment later (2026-12-25, hardware)
+
+Reading a table right after a `0x13` / `0x15` write still returns the **old** value; the new one
+showed up within about 140 ms (polled every 100 ms, in the same `0x85` session, before `0x86`). So the
+closing `0x86` is not what commits a write, but a read-back must wait: our `apply_key` reads the table
+up to 15 times, 100 ms apart, and stops at the first read that matches. Not tested: whether a write
+without the `0x85` / `0x86` bracket works. Verified on one keyboard (firmware `ID1882_V103`) with
+`0x15` (Fn + Q set to Brightness Up, then back to unassigned, whole table identical afterwards).
+
 ## Not captured
 
 Other Fn-layer functions (only Stop and Brightness Up), macros, key disabling, the knob function, per-key lighting, and
