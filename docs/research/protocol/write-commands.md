@@ -25,7 +25,7 @@ reply in the app.
 with `0x89` and the profile index in write frames line up (see below), so base table `N` is
 Profile `N + 1`.
 
-The active profile reads back in byte 1 of the reply to `0x85` (checked 2026-12-25 for Profiles 1 and 2: `85 00 …` and `85 01 …`, 500 ms after the switch; `0x87`, `0x88`, `0x91`, `0x92`, `0x97` and `0x86` did not change). Profile 3 has not been read back.
+The active profile reads back in byte 1 of the reply to `0x85` (checked 2026-12-25 for Profiles 1 and 2: `85 00 …` and `85 01 …`, 500 ms after the switch; `0x87`, `0x88`, `0x91`, `0x92`, `0x97` and `0x86` did not change). Profile 3 reads back as `85 02 …` (hardware test, 2026-12-25).
 
 ## `0x07`: lighting state (read with `0x87`)
 
@@ -49,7 +49,7 @@ custom colour and byte 4. A future restore feature must keep the original bytes.
 
 `13 PP II 00 00 00 00 CC` then `E0 E1 E2 E3` at bytes 8 to 11:
 
-- `PP` is the profile (`00` for Profile 1), `II` is the entry index, `column * 6 + row` as in
+- `PP` is the profile byte (`00` for Profile 1). **It does not select the table**: with Profile 1 active, a write with `PP` = `01` changed table 0 (the active profile) and left table 1 alone ([capture](captures/2026-12-25-write-profile-byte.txt)). Only write with `PP` equal to the active profile. `II` is the entry index, `column * 6 + row` as in
   [keymap-tables.md](keymap-tables.md) (Ins is `0x55` = 85, column 14 row 1).
 - `E0..E3` is the 4-byte table entry that ends up stored. Both writes read back exactly as sent.
 - Default Ins: `00 00 49 00` (`0x49` = Insert). Combo L-Ctrl + C: `00 E0 06 00`.

@@ -84,7 +84,7 @@ Option A.
 - [x] Read the active profile on connect and Rescan; read that profile's base table; Keys and edits follow it (`read_keymap` reads `0x85` first; edits target that profile; the top bar shows it; marks show only the shown profile's edits)
 - [x] Per-profile pending edits and the banner wording (switching neither applies nor discards): edits carry their profile, a profile button shows its unsaved count, and the switch confirmation says unsaved changes are kept
 - [x] The top-bar switch, the background switch job and its states (switching, verified, did not switch, error). Not yet run against the real keyboard
-- [ ] Apply all writes the edits of profiles that are not in use (until then it writes only the edits of the profile in use and says the others wait for that profile)
+- [ ] ~~Apply all writes the edits of profiles that are not in use~~ Blocked: a `0x13` write with profile byte 1 changed the active profile's table (capture 2026-12-25), so the app must only write the profile in use. Needs a run with Profile 2 active to learn what the profile byte does; until then Apply all writes only the edits of the profile in use and says the others wait for that profile
 - [x] The Fn layer section for a profile other than Profile 1 (read-only notice) (staging is refused and the inspector says "The Fn layer can only be changed on Profile 1 for now." for a selected key)
 - [x] An opt-in hardware test of `switch_profile` over the three profiles, restoring the original profile (needs the maintainer's consent each run). Run once on 2026-12-25 with consent: Profile 1 to 2 to 3 and back, each switch verified by the read-back
 
@@ -94,3 +94,4 @@ Option A.
 - 2026-12-25 — Accepted by the maintainer. Step 1: the app reads the active profile with the keymap, Keys and edits follow it, the Fn layer is read-only unless Profile 1 is active. Not yet run against the real keyboard
 - 2026-12-25 — Step 3: the top-bar switch with its background job and banner states. Apply all writes only the edits of the profile in use for now (new unticked item). Not yet run against the real keyboard
 - 2026-12-25 — Hardware test of `switch_profile` (opt-in, `YUNZII_ALLOW_PROFILE_SWITCH=1`) run with the maintainer's consent: Profiles 2 and 3 verified by the `0x85` read-back, original profile restored. The profile read-back for Profile 3 is `85 02`
+- 2026-12-25 — Tried to write to a profile that is not in use on hardware (maintainer's consent): the write with profile byte 1 landed in the active profile's table; restored and verified. Code for writing other profiles dropped; Apply all stays limited to the profile in use
