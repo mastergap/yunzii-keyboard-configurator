@@ -483,4 +483,72 @@ mod tests {
             .contains("dropped")
         );
     }
+
+    /// Hardware test of the app's apply and restore path: `write_edits` with a restore point, then
+    /// `restore_changes` with what the report undoes. Opt-in: `#[ignore]` and
+    /// `YUNZII_ALLOW_KEY_WRITE=1`. It uses base-layer position (1, 4) of the active profile, which
+    /// has no physical key, and checks the keymap is identical afterwards.
+    #[test]
+    #[ignore = "writes to a connected keyboard"]
+    fn the_apply_and_restore_path_works_on_the_keyboard() {
+        use yunzii_device::{
+            HidApiTransport, KeyAction, TableId, Transport, build_request, enumerate_hid_devices,
+            restore_changes, select_config_interface,
+        };
+
+        use super::now;
+        use crate::assignments::read_keymap;
+
+        if std::env::var_os("YUNZII_ALLOW_KEY_WRITE").is_none_or(|v| v != "1") {
+            eprintln!("YUNZII_ALLOW_KEY_WRITE=1 is not set: nothing was written");
+            return;
+        }
+        let devices = enumerate_hid_devices().unwrap();
+        let mut transport =
+            HidApiTransport::open(select_config_interface(&devices).unwrap()).unwrap();
+        let before = read_keymap(&mut transport).unwrap();
+        let profile = before.profile();
+        let position = KeyTarget {
+            layer: WriteLayer::Base,
+            profile,
+            column: 1,
+            row: 4,
+        };
+        let empty = before
+            .table(TableId::Base(profile))
+            .and_then(|table| table.action(position.column, position.row));
+        if empty != Some(KeyAction::Unassigned) {
+            eprintln!("(1, 4) is not empty on profile {profile}: nothing was written");
+            return;
+        }
+        let edit = KeyEdit {
+            target: position,
+            action: A,
+            was: KeyAction::Unassigned,
+        };
+        let dir = folder("hardware");
+        let store = SnapshotStore::new(dir.clone());
+        let outcome = write_edits(&mut transport, &[edit], &before, &store, now());
+        let WriteOutcome::Done {
+            results,
+            restore_point,
+        } = outcome.clone()
+        else {
+            panic!("expected a write, got {outcome:?}");
+        };
+        let report = ApplyReport::new(vec![edit], results, restore_point.clone());
+        let restored = restore_changes(&mut transport, &report.undo(), now());
+        let after = read_keymap(&mut transport).unwrap();
+        let _ = transport.send_feature_report(&build_request(0x86, 0, 0));
+        let _ = transport.get_feature_report();
+        eprintln!(
+            "profile {profile}: verdict {:?}, restore point {restore_point}, restored {restored:?}",
+            report.verdict()
+        );
+        assert!(dir.join(&restore_point).is_file());
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(report.verdict(), Verdict::Verified);
+        assert_eq!(restored, [ChangeResult::Verified]);
+        assert_eq!(after, before);
+    }
 }
