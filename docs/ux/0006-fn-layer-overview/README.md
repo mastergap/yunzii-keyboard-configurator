@@ -1,6 +1,6 @@
 # UX 0006: Fn layer overview
 
-- **Status:** Open
+- **Status:** Decided (2026-12-25)
 - **Date:** 2026-12-25
 - **For:** the Fn layer section of the shell ([UX 0001](../0001-app-shell/README.md)), on top of the key inspector of [UX 0004](../0004-key-assignment/README.md); [ADR-0009](../../adr/0009-key-assignment-view-and-edit-model.md)
 
@@ -69,4 +69,14 @@ placeholders and would be defined with the catalogue.
 
 ## Decision
 
-_Not decided yet. Choose an option or a mix, then run `/ux-decide 0006 <choice>`._
+**Option A** ([option-a.html](option-a.html)), chosen by the maintainer on 2026-12-25.
+
+- **Why:** the function of every assigned key is readable without clicking, which is the problem.
+- **Tweaks:** none. The mockup is the reference for the three kinds (solid accent bar, dashed
+  outline, faded), the short captions, the legend, the unsaved dot and the inspector summary. The
+  hover tooltip of the mockup is not part of the first step (the full name is in the inspector).
+- **Open questions, answered:** captions are tried at the app's key sizes and shortened if they
+  do not fit (the app truncates, never wraps); the Keys section keeps only its unsaved marks.
+- **Not chosen:** B (index list) needs a list widget and selection sync; C (filter chips) hides
+  the names until hover. Either can be added on top of A later.
+- **ADR:** [0011](../../adr/0011-fn-layer-overview.md) (Proposed).
