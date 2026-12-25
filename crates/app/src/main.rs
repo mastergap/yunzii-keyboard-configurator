@@ -119,7 +119,9 @@ impl App {
             Message::SystemThemeChanged(mode) => self.theme.set_system(mode),
             Message::RescanRequested => self.rescan(),
             Message::SetupRequested => {
-                self.access.request();
+                if access::can_install() {
+                    self.access.request();
+                }
                 self.drawers.close();
             }
             Message::DrawerToggled(drawer) => self.drawers.toggle(drawer),
