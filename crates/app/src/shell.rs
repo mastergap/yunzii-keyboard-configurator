@@ -6,7 +6,7 @@
 use iced::widget::{Space, button, canvas, column, container, row, rule, text};
 use iced::{Element, Fill, Theme};
 
-use crate::access::{self, AccessSetup};
+use crate::access::{self, AccessSetup, Drawer, Drawers};
 use crate::connection::Connection;
 use crate::keyboard::{KeyId, KeyMarks, Keyboard};
 use crate::pending::Pending;
@@ -67,11 +67,22 @@ const ACCESS_HINT: &str =
 #[cfg(not(target_os = "linux"))]
 const ACCESS_HINT: &str = "The operating system refuses access to the keyboard.";
 
+const DONE_TEXT: &str = "Access is set up. The keyboard is connected. This was a one-time step.";
+
+const WAITING_TEXT: &str =
+    "Waiting for your password… A system window asked for permission to install the rule.";
+
+const REPLUG_TEXT: &str = "Almost there. Unplug the keyboard and plug it in again so Linux applies the rule, then press Rescan.";
+
+const NO_PKEXEC_TEXT: &str =
+    "No pkexec (polkit) on this system, so the app can't ask for permission by itself.";
+
 /// Everything the shell needs to draw one frame.
 pub struct View<'a, Message> {
     pub section: Section,
     pub connection: &'a Connection,
     pub access: &'a AccessSetup,
+    pub drawers: Drawers,
     pub appearance: Appearance,
     pub pending: &'a Pending,
     pub closing: bool,
@@ -82,6 +93,8 @@ pub struct View<'a, Message> {
     pub on_theme_toggle: Message,
     pub on_rescan: Message,
     pub on_setup: Message,
+    pub on_drawer: fn(Drawer) -> Message,
+    pub on_copy: Message,
     pub on_setup_decline: Message,
     pub on_setup_confirm: Message,
     pub on_setup_dismiss: Message,
@@ -172,29 +185,35 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
                 .style(button::secondary)
                 .on_press(message.clone())
         };
+        let drawer_button = |label: &'a str, drawer: Drawer| {
+            let style = if self.drawers.open() == Some(drawer) {
+                button::primary
+            } else {
+                button::secondary
+            };
+            button(label)
+                .style(style)
+                .on_press((self.on_drawer)(drawer))
+        };
         let ask = || {
             let mut buttons = row![].spacing(12);
             if access::CAN_SET_UP {
-                buttons = buttons.push(primary("Set up access", &self.on_setup));
+                buttons = buttons
+                    .push(primary("Set up access", &self.on_setup))
+                    .push(drawer_button("Details", Drawer::Details))
+                    .push(drawer_button("Manual commands", Drawer::Manual));
             }
             buttons
         };
         let headline = "The app can't open your keyboard yet. One-time setup needed.";
         let (lines, buttons, ok): (Vec<String>, Element<'a, Message>, bool) = match self.access {
             AccessSetup::Done => (
-                vec!["Access is set up. The keyboard is connected. This was a one-time step.".to_owned()],
+                vec![DONE_TEXT.to_owned()],
                 secondary("Dismiss", &self.on_setup_dismiss).into(),
                 true,
             ),
             AccessSetup::Confirming => (
-                vec![
-                    format!(
-                        "Install this rule as {}? It opens only the keyboard's configuration channel (interface 2); typing is not affected. To undo it later, delete that file.",
-                        access::RULE_DESTINATION
-                    ),
-                    access::RULE_TEXT.trim_end().to_owned(),
-                    "Your system asks for your password next. The app never sees it.".to_owned(),
-                ],
+                confirm_lines(),
                 row![
                     primary("Install rule", &self.on_setup_confirm),
                     secondary("Cancel", &self.on_setup_decline)
@@ -203,34 +222,34 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
                 .into(),
                 false,
             ),
-            AccessSetup::Waiting => (
-                vec!["Waiting for your password… A system window asked for permission to install the rule.".to_owned()],
-                Space::new().into(),
-                false,
-            ),
-            AccessSetup::Replug => (
-                vec!["Almost there. Unplug the keyboard and plug it in again so Linux applies the rule, then press Rescan.".to_owned()],
-                Space::new().into(),
-                false,
-            ),
+            AccessSetup::Waiting => (vec![WAITING_TEXT.to_owned()], Space::new().into(), false),
+            AccessSetup::Replug => (vec![REPLUG_TEXT.to_owned()], Space::new().into(), false),
             _ if !needs_access => return Space::new().into(),
             AccessSetup::Cancelled => (
-                vec!["Cancelled, nothing was changed.".to_owned(), headline.to_owned()],
+                vec![
+                    "Cancelled, nothing was changed.".to_owned(),
+                    headline.to_owned(),
+                ],
                 ask().into(),
                 false,
             ),
             AccessSetup::NoPkexec => (
-                vec![
-                    "No pkexec (polkit) on this system, so the app can't ask for permission by itself.".to_owned(),
-                    ACCESS_HINT.to_owned(),
-                ],
+                vec![NO_PKEXEC_TEXT.to_owned(), ACCESS_HINT.to_owned()],
                 Space::new().into(),
                 false,
             ),
             AccessSetup::Failed(reason) => (
-                vec!["The rule could not be installed.".to_owned(), reason.clone()],
+                vec![
+                    "The rule could not be installed.".to_owned(),
+                    reason.clone(),
+                ],
                 if access::CAN_SET_UP {
-                    primary("Try again", &self.on_setup).into()
+                    row![
+                        primary("Try again", &self.on_setup),
+                        drawer_button("Manual commands", Drawer::Manual)
+                    ]
+                    .spacing(12)
+                    .into()
                 } else {
                     Space::new().into()
                 },
@@ -243,15 +262,74 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
             ),
         };
         let body = column(lines.into_iter().map(|line| text(line).into())).spacing(4);
-        container(
-            row![body, Space::new().width(Fill), buttons]
-                .spacing(12)
-                .align_y(iced::Center),
-        )
-        .padding(12)
-        .width(Fill)
-        .style(if ok { success_style } else { warning_style })
-        .into()
+        let line = row![body, Space::new().width(Fill), buttons]
+            .spacing(12)
+            .align_y(iced::Center);
+        let mut banner = column![line].spacing(12);
+        if let Some(drawer) = self.open_drawer(needs_access) {
+            banner = banner.push(drawer);
+        }
+        container(banner)
+            .padding(12)
+            .width(Fill)
+            .style(if ok { success_style } else { warning_style })
+            .into()
+    }
+
+    /// The unfolded "Details" or "Manual commands" part of the access banner, if one is open.
+    /// Without `pkexec` the manual commands are the only way, so they are always open then.
+    fn open_drawer(&self, needs_access: bool) -> Option<Element<'a, Message>> {
+        if !needs_access || !access::CAN_SET_UP {
+            return None;
+        }
+        let open = match self.access {
+            AccessSetup::NoPkexec => Some(Drawer::Manual),
+            AccessSetup::Idle | AccessSetup::Cancelled | AccessSetup::Failed(_) => {
+                self.drawers.open()
+            }
+            _ => None,
+        };
+        let undo = text(format!(
+            "To undo later, delete {} and reload the rules.",
+            access::RULE_DESTINATION
+        ));
+        match open? {
+            Drawer::Details => Some(
+                column![
+                    text("Linux only lets root talk to this keyboard until a one-time access rule is installed. The rule opens only the configuration channel of the Yunzii B75 Pro (USB 3151:4015, interface 2). Typing is not affected."),
+                    text(format!("The app creates one file, {}, then reloads the udev rules. The file contains:", access::RULE_DESTINATION)),
+                    code_block(access::RULE_TEXT.trim_end().to_owned()),
+                    undo,
+                ]
+                .spacing(8)
+                .into(),
+            ),
+            Drawer::Manual => {
+                let copy_label = if self.drawers.copied() {
+                    "Copied"
+                } else {
+                    "Copy commands"
+                };
+                Some(
+                    column![
+                        text("Run this in a terminal (it asks for your password), then press Rescan:"),
+                        code_block(access::manual_commands().trim_end().to_owned()),
+                        row![
+                            button(copy_label)
+                                .style(button::secondary)
+                                .on_press(self.on_copy.clone()),
+                            button("I ran them, rescan")
+                                .style(button::secondary)
+                                .on_press(self.on_rescan.clone()),
+                        ]
+                        .spacing(12),
+                        undo,
+                    ]
+                    .spacing(8)
+                    .into(),
+                )
+            }
+        }
     }
 
     /// The sticky unsaved-changes banner, or the close prompt while the window is asked to close.
@@ -381,6 +459,39 @@ fn success_style(theme: &Theme) -> container::Style {
         text_color: Some(palette.success.weak.text),
         ..container::Style::default()
     }
+}
+
+/// What the confirmation shows before anything is installed: the target, the rule, the next step.
+fn confirm_lines() -> Vec<String> {
+    vec![
+        format!(
+            "Install this rule as {}? It opens only the keyboard's configuration channel (interface 2); typing is not affected. To undo it later, delete that file.",
+            access::RULE_DESTINATION
+        ),
+        access::RULE_TEXT.trim_end().to_owned(),
+        "Your system asks for your password next. The app never sees it.".to_owned(),
+    ]
+}
+
+/// Selectable-looking monospace block for commands and file contents.
+fn code_block<'a, Message: 'a>(content: String) -> Element<'a, Message> {
+    container(text(content).font(iced::Font::MONOSPACE))
+        .padding(8)
+        .width(Fill)
+        .style(|theme: &Theme| {
+            let palette = theme.extended_palette();
+            container::Style {
+                background: Some(palette.background.base.color.into()),
+                text_color: Some(palette.background.base.text),
+                border: iced::Border {
+                    radius: 4.0.into(),
+                    width: 1.0,
+                    color: palette.background.strong.color,
+                },
+                ..container::Style::default()
+            }
+        })
+        .into()
 }
 
 fn chip<'a, Message: 'a>(label: String) -> Element<'a, Message> {

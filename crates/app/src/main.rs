@@ -9,7 +9,7 @@ mod pending;
 mod shell;
 mod theme;
 
-use access::{AccessSetup, SetupOutcome};
+use access::{AccessSetup, Drawer, Drawers, SetupOutcome};
 use connection::Connection;
 use iced::theme::Mode;
 use iced::{Element, Subscription, Task, Theme, window};
@@ -27,6 +27,7 @@ struct App {
     theme: ThemeState,
     connection: Connection,
     access: AccessSetup,
+    drawers: Drawers,
     section: Section,
     pending: Pending,
     /// The window that was asked to close while edits were unsaved; the user is being asked.
@@ -55,6 +56,8 @@ enum Message {
     SetupConfirmed,
     SetupFinished(SetupOutcome),
     SetupDismissed,
+    DrawerToggled(Drawer),
+    CopyCommandsRequested,
 }
 
 impl App {
@@ -64,6 +67,7 @@ impl App {
             theme: ThemeState::default(),
             connection: Connection::scan(),
             access: AccessSetup::default(),
+            drawers: Drawers::default(),
             section: Section::default(),
             pending: Pending::default(),
             closing: None,
@@ -76,8 +80,12 @@ impl App {
     fn update(&mut self, message: Message) -> Task<Message> {
         let starts_setup =
             message == Message::SetupConfirmed && self.access == AccessSetup::Confirming;
+        let copies = message == Message::CopyCommandsRequested;
         if let Some(id) = self.apply(message) {
             return window::close(id);
+        }
+        if copies {
+            return iced::clipboard::write(access::manual_commands());
         }
         if starts_setup {
             return Task::perform(access::run_setup_in_background(), Message::SetupFinished);
@@ -110,7 +118,13 @@ impl App {
             Message::ThemeToggled => self.theme.toggle(),
             Message::SystemThemeChanged(mode) => self.theme.set_system(mode),
             Message::RescanRequested => self.rescan(),
-            Message::SetupRequested => self.access.request(),
+            Message::SetupRequested => {
+                self.access.request();
+                self.drawers.close();
+            }
+            Message::DrawerToggled(drawer) => self.drawers.toggle(drawer),
+            // The clipboard write itself is started by `update`, which sees the same message.
+            Message::CopyCommandsRequested => self.drawers.mark_copied(),
             Message::SetupDeclined => self.access.decline(),
             // The installer itself is started by `update`, which sees the same message.
             Message::SetupConfirmed => {
@@ -147,7 +161,15 @@ impl App {
     /// Looks for the keyboard again and lets the access banner react to the result.
     fn rescan(&mut self) {
         self.connection = Connection::scan();
+        self.connection_changed();
+    }
+
+    /// Lets the access banner react to the current connection state.
+    fn connection_changed(&mut self) {
         self.access.connection_changed(&self.connection);
+        if self.connection != Connection::NoPermission {
+            self.drawers.close();
+        }
     }
 
     /// Writes the pending edits when the keyboard is there; otherwise keeps them.
@@ -173,6 +195,7 @@ impl App {
             section: self.section,
             connection: &self.connection,
             access: &self.access,
+            drawers: self.drawers,
             appearance: self.theme.appearance(),
             pending: &self.pending,
             closing: self.closing.is_some(),
@@ -183,6 +206,8 @@ impl App {
             on_theme_toggle: Message::ThemeToggled,
             on_rescan: Message::RescanRequested,
             on_setup: Message::SetupRequested,
+            on_drawer: Message::DrawerToggled,
+            on_copy: Message::CopyCommandsRequested,
             on_setup_decline: Message::SetupDeclined,
             on_setup_confirm: Message::SetupConfirmed,
             on_setup_dismiss: Message::SetupDismissed,
@@ -208,7 +233,7 @@ fn main() -> iced::Result {
 
 #[cfg(test)]
 mod tests {
-    use super::{AccessSetup, App, Connection, Message, Mode, Section, SetupOutcome};
+    use super::{AccessSetup, App, Connection, Drawer, Message, Mode, Section, SetupOutcome};
     use crate::theme::Appearance;
     use iced::window;
 
@@ -379,5 +404,23 @@ mod tests {
         app.apply(Message::SetupRequested);
         app.apply(Message::SetupDeclined);
         assert_eq!(app.access, AccessSetup::Idle);
+    }
+
+    #[test]
+    fn drawers_open_and_close_with_setup_and_copying_is_noted() {
+        let mut app = App {
+            connection: Connection::NoPermission,
+            ..App::default()
+        };
+        app.apply(Message::DrawerToggled(Drawer::Manual));
+        assert_eq!(app.drawers.open(), Some(Drawer::Manual));
+        app.apply(Message::CopyCommandsRequested);
+        assert!(app.drawers.copied());
+        app.apply(Message::SetupRequested);
+        assert_eq!(app.drawers.open(), None);
+        app.apply(Message::DrawerToggled(Drawer::Details));
+        app.connection = Connection::Detected;
+        app.connection_changed();
+        assert_eq!(app.drawers.open(), None);
     }
 }
