@@ -18,6 +18,7 @@ Template: [template.md](template.md).
 | 0008 | [Writing configuration to the keyboard](0008-writing-to-the-keyboard.md) | Accepted | In progress | [UX 0003](../ux/0003-apply-verification-and-restore/README.md) |
 | 0009 | [Key assignment view and edit model](0009-key-assignment-view-and-edit-model.md) | Accepted | Implemented | [UX 0004](../ux/0004-key-assignment/README.md) |
 | 0010 | [Profile switching in the app](0010-profile-switching-in-the-app.md) | Accepted | Implemented | [UX 0005](../ux/0005-profile-switching/README.md) |
+| 0011 | [Fn layer overview](0011-fn-layer-overview.md) | Proposed | Not started | [UX 0006](../ux/0006-fn-layer-overview/README.md) |
 
 ## Legend
 
