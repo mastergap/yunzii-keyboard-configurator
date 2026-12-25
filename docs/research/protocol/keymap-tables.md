@@ -3,7 +3,7 @@
 Evidence: [captures/2026-12-17-read-device-configuration.txt](captures/2026-12-17-read-device-configuration.txt)
 (firmware `ID1882_V103`). Framing: [feature-report-framing.md](feature-report-framing.md).
 Implemented read-only in `crates/device/src/keymap.rs`. **Status:** layout and the common entry
-shapes are decoded; the firmware-function entries and the meaning of the three base tables are not.
+shapes and the Fn-table firmware functions are decoded; the meaning of the three base tables is not.
 
 ## Table layout (observed)
 
@@ -23,7 +23,7 @@ shapes are decoded; the firmware-function entries and the meaning of the three b
 | `00 00 00 00` | Unassigned (also empty matrix positions) | yes |
 | `00 00 UU 00` | USB HID keyboard-page usage `UU` (`0x29` Esc, `0x04` A, `0xE0` Left Ctrl) | yes |
 | `03 00 LL HH` | USB HID consumer-page usage `HHLL` (little endian): `0x00E9` volume up, `0x0194` My Computer | yes |
-| `0A AA BB CC`, `0D AA BB CC`, `0E AA BB CC` | Firmware functions; the three bytes are not decoded | yes |
+| `0A AA BB 00`, `0D AA BB 00`, `0E 00 BB 00` | Firmware functions, decoded in [Firmware functions](#firmware-functions-fn-table) | yes |
 | anything else | Not seen; kept verbatim by the parser | no |
 
 Only the shapes above occur in the capture; byte 1 of keyboard entries and byte 3 were always
@@ -51,6 +51,35 @@ zero. Whether byte 1 carries modifiers for key combos ("up to 3 keys" in the ven
   `0x46` PrtSc, `0x4A` Home.
 - The `0x90` table was identical in both reads of the capture.
 
+## Firmware functions (Fn table)
+
+Decoded on 2026-12-25 **without any write**: after "Read Device Configuration" the vendor app shows a
+tooltip ("Fn + key / function name") when the mouse is over a key assigned on the Fn layer. The live
+`0x90` table (read in that same click, identical to the 2026-12-17 capture except for a user-assigned
+Fn + P) was matched key by key with those tooltips. The names are the app's, kept verbatim; names in
+quotes are shown as written there.
+
+| Entry | Key | Function (app's name) |
+| ----- | --- | --------------------- |
+| `0A 02 00 00` | Esc | "Reset": a **reset function. Never sent by this project** (ADR-0004) |
+| `0A 03 00 00` | Win | "Win lock" |
+| `0A 04 00 00` | Space | listed as "System Key" (no name shown; the app does not allow changing it) |
+| `0A 05 00 00` / `0A 05 01 00` | 9, A / 0, S | "Switch to Windows" / "Switch to macOS" |
+| `0A 08 00 00` | Right Ctrl | "Check battery" |
+| `0A 0C 00 00` | Backspace | "KEYCODE_Powersave" (power save) |
+| `0D 01 00 00` | Ins | "LEDMODELOOP" (next lighting effect) |
+| `0D 02 01 00` / `0D 02 02 00` | Up / Down | "LEDBRIINC" / "LEDBRIDEC" (brightness up / down) |
+| `0D 03 01 00` / `0D 03 02 00` | Left / Right | "Speed -" / "Speed +" |
+| `0D 05 00 00` / `0D 05 01 00` | PgUp / End | "Effect mode" / "Color" |
+| `0E 00 00 00`, `0E 00 01 00`, `0E 00 02 00` | 1, 2, 3 | "Bluetooth 1", "Bluetooth 2", "Bluetooth 3" |
+| `0E 00 05 00` | 4 | "2.4G" |
+
+So the kind byte groups them: `0A` system and device functions, `0D` lighting, `0E` connection mode
+(the third byte picks the slot; `03` and `04` are not assigned on this keyboard, probably USB
+cable and a fifth slot, unconfirmed). Base-table entries `0A 18` (knob press, table 0) and `0A 0E`
+(knob press in tables 1 and 2, and the position left of Z in table 0) were not looked at: the tooltips
+exist only on the Fn page.
+
 ## Hardware check
 
 `cargo test -p yunzii-device keymap -- --ignored` reads the three base tables and the Fn table
@@ -61,8 +90,8 @@ equals the capture. It is read-only. Not verified on macOS or Windows.
 ## Open questions
 
 - Whether base table `N` really is Profile `N + 1` for tables 1 and 2: confirmed for table 0 by a key write (see [write-commands.md](write-commands.md)).
-- The meaning of the `0A`, `0D` and `0E` function entries (needs captures of assigning Fn,
-  knob and lighting functions in the vendor app).
+- The base-table function entries `0A 18` and `0A 0E` (knob press and the matrix position left of Z),
+  and the unassigned connection slots `0E 00 03` and `0E 00 04`.
 - How a three-key combination and a macro assignment are encoded. A two-key combo (L-Ctrl + C) is stored as `00 E0 06 00`.
 - Whether the `0x85` / `0x86` bracket is required for reads.
 - All write commands. Not captured, and not to be guessed.
