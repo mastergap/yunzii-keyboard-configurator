@@ -121,7 +121,7 @@ Option B, with these rules:
 ## Implementation plan
 
 - [x] Write encoders for `0x13` and `0x15` in `crates/device`, byte-exact against the captured frames, with the reset refusal (`write.rs`: `build_key_write` builds frames only; the profile is bounded to `0..3` structurally, the mapping of profiles 2 and 3 is still unconfirmed)
-- [ ] Snapshot: read the affected entries, save and load them (versioned, atomic, validated)
+- [x] Snapshot: read the affected tables, save and load them (versioned text format with strict parsing and a 16 KiB limit in `snapshot.rs`; `store.rs` saves atomically, owner-only on Unix, in the user's data directory, keeps the newest 10, refuses symlinks on load)
 - [ ] Apply a changed base-layer key: read, snapshot, write, read back, per-entry result; supervised hardware test
 - [ ] Same for the Fn layer
 - [ ] `0x05` profile switch (encoder, read-back through the active-profile read)
@@ -134,3 +134,4 @@ Option B, with these rules:
 - 2026-12-25 — Proposed
 - 2026-12-25 — Accepted by the maintainer (confirmed in session; status recorded here)
 - 2026-12-25 — Key-write frame encoders added (frames only, nothing is sent), reset refused
+- 2026-12-25 — Snapshots: format, capture through read commands only, and an on-disk store (newest 10 kept). Nothing is wired into the app yet

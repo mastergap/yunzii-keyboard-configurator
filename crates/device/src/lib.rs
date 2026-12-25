@@ -11,18 +11,22 @@ mod keymap;
 mod model;
 mod protocol;
 mod report;
+mod snapshot;
+mod store;
 mod transport;
 mod write;
 
 pub use enumerate::{EnumerationError, enumerate_hid_devices};
 pub use hid_transport::HidApiTransport;
 pub use keymap::{
-    BASE_LAYERS, COLUMNS, FirmwareFunction, KeyAction, KeyTable, KeymapError, ROWS, TableId,
-    read_table,
+    BASE_LAYERS, COLUMNS, FirmwareFunction, KeyAction, KeyTable, KeymapError, ROWS, TABLE_BYTES,
+    TableId, read_table,
 };
 pub use model::{DeviceInfo, SelectionError, select_config_interface};
 pub use protocol::build_request;
 pub use report::{FEATURE_REPORT_LEN, Report, ReportError};
+pub use snapshot::{CaptureError, MAX_SNAPSHOT_BYTES, Snapshot, SnapshotError, capture};
+pub use store::{KEEP, LoadError, SnapshotStore, load, snapshot_dir_from};
 pub use transport::{MockTransport, Transport, TransportError};
 pub use write::{WriteError, WriteLayer, build_key_write};
 
