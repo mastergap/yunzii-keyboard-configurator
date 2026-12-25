@@ -78,7 +78,7 @@ is `E2` for all of them: as with `0x13` it covers bytes 0 to 6 only, not the ent
 (and "Reset Key") use `00 00 UU 00`; a key assigned in the app's combo screen is written as
 `00 UU 00 00` (first slot), and the combo L-Ctrl + C was `00 E0 06 00`. The maintainer's original
 Fn + P was `00 00 46 00` and could not be reproduced byte for byte through the app. Presumably the
-firmware treats both alike; not tested. A decoder must accept both shapes.
+firmware treats both alike; not tested. A decoder must accept both shapes (done 2026-12-25: `KeyAction::decode` reads `00 UU 00 00` as the key `UU`; writes always use `00 00 UU 00`, the keyboard's own shape, which is also the factory default of Fn + P).
 
 ## Choosing a custom colour
 
