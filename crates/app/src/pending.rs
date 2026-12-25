@@ -5,12 +5,28 @@
 
 use std::collections::HashMap;
 
+use yunzii_device::{KeyAction, KeyTarget};
+
 use crate::shell::Section;
 
-/// How many edits each section holds that are not on the keyboard yet.
+/// One key changed in the app and not yet on the keyboard (ADR-0009).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyEdit {
+    /// Which table entry changes.
+    pub target: KeyTarget,
+    /// What the user wants it to do.
+    pub action: KeyAction,
+    /// What the keyboard had when it was read. Kept from the first edit, so Reset key and the
+    /// "Was" line always show the entry on the keyboard.
+    pub was: KeyAction,
+}
+
+/// What the app holds that is not on the keyboard yet: key edits, and per-section counters for
+/// the sections that have no edit model of their own yet.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Pending {
     counts: HashMap<Section, u32>,
+    keys: Vec<KeyEdit>,
 }
 
 impl Pending {
@@ -22,14 +38,73 @@ impl Pending {
 
     /// Unsaved edits in one section.
     pub fn count(&self, section: Section) -> u32 {
-        self.counts.get(&section).copied().unwrap_or(0)
+        let counted = self.counts.get(&section).copied().unwrap_or(0);
+        if section == Section::Keys {
+            let keys = u32::try_from(self.keys.len()).unwrap_or(u32::MAX);
+            counted.saturating_add(keys)
+        } else {
+            counted
+        }
     }
 
     /// Unsaved edits across all sections.
     pub fn total(&self) -> u32 {
-        self.counts
-            .values()
-            .fold(0, |sum, n| sum.saturating_add(*n))
+        Section::ALL
+            .into_iter()
+            .fold(0, |sum, section| sum.saturating_add(self.count(section)))
+    }
+
+    /// Wants `target` to do `action`, given that the keyboard currently has `current` there.
+    ///
+    /// The first "was" is kept when a key is edited again, and an edit that puts the key back
+    /// to what the keyboard has is dropped.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "used by the inspector step (ADR-0009)")
+    )]
+    pub fn set_key(&mut self, target: KeyTarget, action: KeyAction, current: KeyAction) {
+        let position = self.keys.iter().position(|edit| edit.target == target);
+        let was = position.map_or(current, |i| self.keys[i].was);
+        match (position, action == was) {
+            (Some(i), true) => {
+                self.keys.remove(i);
+            }
+            (Some(i), false) => self.keys[i].action = action,
+            (None, true) => {}
+            (None, false) => self.keys.push(KeyEdit {
+                target,
+                action,
+                was,
+            }),
+        }
+    }
+
+    /// Drops the edit of `target` and returns the entry the keyboard has there.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "used by the inspector step (ADR-0009)")
+    )]
+    pub fn reset_key(&mut self, target: KeyTarget) -> Option<KeyAction> {
+        let position = self.keys.iter().position(|edit| edit.target == target)?;
+        Some(self.keys.remove(position).was)
+    }
+
+    /// The edit of `target`, if it has one.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "used by the inspector step (ADR-0009)")
+    )]
+    pub fn key_edit(&self, target: KeyTarget) -> Option<&KeyEdit> {
+        self.keys.iter().find(|edit| edit.target == target)
+    }
+
+    /// Every key edit, in the order they were first made.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "used by the apply step (ADR-0009)")
+    )]
+    pub fn key_edits(&self) -> &[KeyEdit] {
+        &self.keys
     }
 
     /// Sections with unsaved edits, in sidebar order.
@@ -43,6 +118,7 @@ impl Pending {
     /// Forgets every edit (after Apply all or Discard changes).
     pub fn clear_all(&mut self) {
         self.counts.clear();
+        self.keys.clear();
     }
 
     /// Text for the sticky banner, or `None` when nothing is unsaved.
@@ -63,8 +139,94 @@ impl Pending {
 
 #[cfg(test)]
 mod tests {
+    use yunzii_device::{KeyAction, KeyTarget, WriteLayer};
+
     use super::Pending;
     use crate::shell::Section;
+
+    const A: KeyAction = KeyAction::Keyboard(0x04);
+    const B: KeyAction = KeyAction::Keyboard(0x05);
+    const C: KeyAction = KeyAction::Keyboard(0x06);
+
+    fn target(column: usize, layer: WriteLayer) -> KeyTarget {
+        KeyTarget {
+            layer,
+            profile: 0,
+            column,
+            row: 2,
+        }
+    }
+
+    #[test]
+    fn a_key_edit_counts_in_keys_with_the_entry_it_replaces() {
+        let mut pending = Pending::default();
+        let q = target(1, WriteLayer::Base);
+        pending.set_key(q, B, A);
+        assert_eq!(pending.count(Section::Keys), 1);
+        assert_eq!(pending.total(), 1);
+        let edit = pending.key_edit(q).unwrap();
+        assert_eq!((edit.action, edit.was), (B, A));
+        assert_eq!(
+            pending.banner_text().as_deref(),
+            Some("1 unsaved change in Keys")
+        );
+    }
+
+    #[test]
+    fn editing_again_keeps_the_first_was_and_updates_the_action() {
+        let mut pending = Pending::default();
+        let q = target(1, WriteLayer::Base);
+        pending.set_key(q, B, A);
+        pending.set_key(q, C, B);
+        assert_eq!(pending.key_edits().len(), 1);
+        let edit = pending.key_edit(q).unwrap();
+        assert_eq!((edit.action, edit.was), (C, A));
+    }
+
+    #[test]
+    fn setting_a_key_back_to_what_the_keyboard_has_drops_the_edit() {
+        let mut pending = Pending::default();
+        let q = target(1, WriteLayer::Base);
+        pending.set_key(q, B, A);
+        pending.set_key(q, A, B);
+        assert_eq!(pending.key_edit(q), None);
+        assert_eq!(pending.total(), 0);
+        pending.set_key(q, A, A);
+        assert_eq!(pending.total(), 0);
+    }
+
+    #[test]
+    fn the_same_position_on_another_layer_is_another_edit() {
+        let mut pending = Pending::default();
+        pending.set_key(target(1, WriteLayer::Base), B, A);
+        pending.set_key(target(1, WriteLayer::Fn), C, A);
+        assert_eq!(pending.count(Section::Keys), 2);
+    }
+
+    #[test]
+    fn reset_key_returns_the_entry_that_was_read_and_forgets_the_edit() {
+        let mut pending = Pending::default();
+        let q = target(1, WriteLayer::Base);
+        assert_eq!(pending.reset_key(q), None);
+        pending.set_key(q, B, A);
+        pending.set_key(q, C, B);
+        assert_eq!(pending.reset_key(q), Some(A));
+        assert_eq!(pending.total(), 0);
+    }
+
+    #[test]
+    fn key_edits_and_section_counters_add_up_and_clear_together() {
+        let mut pending = Pending::default();
+        pending.record_edit(Section::Keys);
+        pending.record_edit(Section::Lighting);
+        pending.set_key(target(1, WriteLayer::Base), B, A);
+        assert_eq!(pending.count(Section::Keys), 2);
+        assert_eq!(pending.total(), 3);
+        assert_eq!(pending.dirty_sections(), [Section::Keys, Section::Lighting]);
+        pending.clear_all();
+        assert_eq!(pending.total(), 0);
+        assert_eq!(pending.key_edits(), []);
+    }
 
     #[test]
     fn a_fresh_state_is_clean_and_has_no_banner() {
