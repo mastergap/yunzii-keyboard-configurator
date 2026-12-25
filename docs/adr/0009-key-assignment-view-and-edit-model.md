@@ -1,7 +1,7 @@
 # 0009. Key assignment view and edit model
 
-- **Status:** Proposed
-- **Implementation:** Not started
+- **Status:** Accepted
+- **Implementation:** In progress
 - **Date:** 2026-12-25
 - **Supersedes / Superseded by:** —
 - **UX reference:** [UX 0004](../ux/0004-key-assignment/README.md) (Decided: Option A, inspector tabs with a searchable picker); the result states come from [UX 0003](../ux/0003-apply-verification-and-restore/README.md)
@@ -95,7 +95,7 @@ Option A.
 
 ## Implementation plan
 
-- [ ] Layout table with matrix positions, and a test against the captured base table
+- [x] Layout table with matrix positions, and a test against the captured base table
 - [ ] Read the keymap on connect (read-only) and show each key's current assignment, with the read-failure state
 - [ ] Catalogue of names to `KeyAction` (keys and media), with round-trip tests
 - [ ] Edit model: `Pending` holds edits with "was"; sidebar and banner counts derive from it
@@ -105,3 +105,5 @@ Option A.
 ## Changelog
 
 - 2026-12-25 — Proposed
+- 2026-12-25 — Accepted by the maintainer (confirmed in session; status recorded in the first implementation PR)
+- 2026-12-25 — Layout table: every drawn key carries its matrix `(column, row)`, tested against the captured base table. The drawn navigation labels now match the keys the keyboard stores (Ins, End, PgUp, PgDn)
