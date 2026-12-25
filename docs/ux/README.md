@@ -32,4 +32,5 @@ Statuses: `Open` (options under review), `Decided` (option chosen, ADR linked), 
 | 0003 | [Apply verification and restore](0003-apply-verification-and-restore/README.md) | Decided | [option-a.html](0003-apply-verification-and-restore/option-a.html): the unsaved-changes banner reports and offers Restore | [0008](../adr/0008-writing-to-the-keyboard.md) |
 | 0004 | [Key assignment](0004-key-assignment/README.md) | Decided | [option-a.html](0004-key-assignment/option-a.html): inspector tabs with a searchable picker | [0009](../adr/0009-key-assignment-view-and-edit-model.md) |
 | 0005 | [Profile switching](0005-profile-switching/README.md) | Decided | [option-a.html](0005-profile-switching/option-a.html): a three-way profile switch in the top bar | [0010](../adr/0010-profile-switching-in-the-app.md) |
+| 0006 | [Fn layer overview](0006-fn-layer-overview/README.md) | Open | | |
 | —  | (next candidates: lighting view, macro editor) | | | |
