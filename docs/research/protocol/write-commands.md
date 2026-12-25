@@ -61,6 +61,17 @@ custom colour and byte 4. A future restore feature must keep the original bytes.
 `15 PP II 00 00 00 00 CC` then the entry at bytes 8 and up, same shape as `0x13`. Seen once: profile
 `00`, entry `0x3E` (62, Fn + P), payload `00 46`, which read back as `00 46 00 00`.
 
+**Fn-layer function assigned in the app (2026-12-25, Fn + Q on Profile 1,
+[capture](captures/2026-12-25-fn-layer-function-write.txt)):** index `08` is `column * 6 + row` as for
+`0x13` (Q is column 1, row 2). The Functions tab wrote **Stop as `03 00 B7 00`** and **Brightness Up as
+`03 00 6F 00`**, the same consumer-usage shape as the keys that are already decoded. "Reset Key" wrote an
+all-zero entry (`00 00 00 00`), so a key that was grey before is exactly back at its default. The checksum
+is `E2` for all of them: as with `0x13` it covers bytes 0 to 6 only, not the entry.
+
+**The app names the functions on hover.** Hovering a teal key on the Fn-layer page shows a tooltip such as
+"Fn + Q / Brightness Up". That gives the function name for the bytes of every assigned entry read with
+`0x90`, without any write: the way to decode the `0A`, `0D` and `0E` entries.
+
 **Single keys are stored differently depending on who wrote them.** The keyboard's own defaults
 (and "Reset Key") use `00 00 UU 00`; a key assigned in the app's combo screen is written as
 `00 UU 00 00` (first slot), and the combo L-Ctrl + C was `00 E0 06 00`. The maintainer's original
@@ -75,6 +86,6 @@ number fields sit exactly where the page's "Restore Factory Settings" link is in
 
 ## Not captured
 
-Other Fn-layer writes, macros, key disabling, the knob function, per-key lighting, and
+Other Fn-layer functions (only Stop and Brightness Up), macros, key disabling, the knob function, per-key lighting, and
 anything that restores or resets the device. The last category is out of scope by rule
 ([capture-procedure.md](capture-procedure.md)).

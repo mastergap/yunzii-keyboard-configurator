@@ -1,0 +1,18 @@
+# Capture: vendor app, one Fn-layer function assigned and removed (Fn + Q)
+# Date: 2026-12-25. Firmware ID1882_V103. USB 3151:4015, interface 2 (usage 0xFFFF/0x0002).
+# Method: passive logging of WebHID sendFeatureReport/receiveFeatureReport (see ../capture-procedure.md),
+#         every call passed through unchanged. Done with the maintainer's explicit consent, on their keyboard.
+# Format: idx  REQ. REQ is the first 8 bytes; a "+" adds the payload bytes after byte 7 (trailing zeros
+#         trimmed). The app read no reply after these requests. All reports are 64 bytes.
+# Profile 1, Fn layer, entry 8 (Q). The key was grey (default) before and is grey again afterwards.
+#
+# Action 1 (made by the maintainer by hand, before the assisted capture; the first two lines are their
+#          test): Fn + Q assigned the Stop function, then Reset Key.
+00  15000800000000e2+0300b7
+01  15000800000000e2
+#
+# Action 2: Functions tab, "Brightness Up" chosen for Fn + Q, Confirm.
+02  15000800000000e2+03006f
+#
+# Action 3: Reset Key on Fn + Q.
+03  15000800000000e2
