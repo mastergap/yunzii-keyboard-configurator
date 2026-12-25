@@ -19,6 +19,15 @@ pub struct Keymap {
 }
 
 impl Keymap {
+    /// The table as it was read: base layer 0 (Profile 1) or the Fn layer.
+    pub fn table(&self, id: TableId) -> Option<&KeyTable> {
+        match id {
+            TableId::Base(0) => Some(&self.base),
+            TableId::Fn => Some(&self.fn_layer),
+            TableId::Base(_) => None,
+        }
+    }
+
     /// What `key` does on `layer`.
     pub fn action(&self, layer: WriteLayer, key: &Key) -> Option<KeyAction> {
         match layer {

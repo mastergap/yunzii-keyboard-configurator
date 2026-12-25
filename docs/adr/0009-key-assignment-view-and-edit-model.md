@@ -1,7 +1,7 @@
 # 0009. Key assignment view and edit model
 
 - **Status:** Accepted
-- **Implementation:** In progress
+- **Implementation:** Implemented
 - **Date:** 2026-12-25
 - **Supersedes / Superseded by:** —
 - **UX reference:** [UX 0004](../ux/0004-key-assignment/README.md) (Decided: Option A, inspector tabs with a searchable picker); the result states come from [UX 0003](../ux/0003-apply-verification-and-restore/README.md)
@@ -100,7 +100,7 @@ Option A.
 - [x] Catalogue of names to `KeyAction` (keys and media), with round-trip tests
 - [x] Edit model: `Pending` holds edits with "was"; sidebar and banner counts derive from it
 - [x] Inspector per UX 0004 Option A: card, tabs, search, groups, Reset key, locked keys, "soon" markers
-- [ ] Wire Apply all to `apply_key` with the UX 0003 banner states and Restore (needs the snapshot store in the app)
+- [x] Wire Apply all to `apply_key` with the UX 0003 banner states and Restore (needs the snapshot store in the app)
 
 ## Changelog
 
@@ -111,3 +111,4 @@ Option A.
 - 2026-12-25 — Name catalogue: letters, digits, symbols, editing and navigation keys, modifiers, F1 to F12 and the 12 decoded media usages, with round-trip tests; the inspector text uses the names. Groups and tabs come with the inspector step
 - 2026-12-25 — Edit model: `Pending` holds key edits (target, action, was); the first "was" is kept, an edit back to the current value is dropped, and the Keys count in the sidebar and banner includes them. Its methods are marked `expect(dead_code)` until the inspector step uses them
 - 2026-12-25 — Inspector per UX 0004 Option A for the Keys and Fn layer sections: assignment card with "Was", Keys and Media tabs, search, grouped buttons, Reset key, locked built-in functions and reserved keys, "soon" markers. Edited keys are marked on the picture. Apply all does not touch key edits until the Apply step
+- 2026-12-25 — Apply wired: Apply all saves a restore point, checks the keyboard against what was read, writes each edit through `apply_changes` (stops at the first that does not verify), then re-reads. The banner shows the UX 0003 states; Restore asks first and writes back the previous entries. Implemented; not yet run on a real keyboard

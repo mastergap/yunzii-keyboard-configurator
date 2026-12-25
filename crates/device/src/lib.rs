@@ -6,6 +6,7 @@
 //! (ADR-0005).
 
 mod apply;
+mod batch;
 mod enumerate;
 mod hid_transport;
 mod keymap;
@@ -18,6 +19,7 @@ mod transport;
 mod write;
 
 pub use apply::{ApplyError, KeyTarget, KeyWriteOutcome, Mismatch, apply_key};
+pub use batch::{ChangeResult, KeyChange, apply_changes, restore_changes};
 pub use enumerate::{EnumerationError, enumerate_hid_devices};
 pub use hid_transport::HidApiTransport;
 pub use keymap::{

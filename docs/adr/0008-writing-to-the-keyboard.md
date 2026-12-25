@@ -127,7 +127,7 @@ Option B, with these rules:
 - [ ] `0x05` profile switch (encoder, read-back through the active-profile read)
 - [ ] `0x07` lighting with read-modify-write that keeps unknown bytes
 - [x] UX proposal and decision for the verification-failed and restore states (UX 0003, Option A)
-- [ ] Wire Apply into the app: the banner states of UX 0003 (writing, verified, did not take, connection lost, keyboard changed, restored), with Restore
+- [x] Wire Apply into the app: the banner states of UX 0003 (writing, verified, did not take, connection lost, keyboard changed, restored), with Restore (key edits only, through ADR-0009; not yet run on a real keyboard)
 - [ ] Capture and document what is still missing (key disabling, three-key combos, macros, per-key lighting, settings) before covering them
 
 ## Changelog
@@ -139,3 +139,4 @@ Option B, with these rules:
 - 2026-12-25 — `apply_key`: read, check against the snapshot, write one key, read the whole table back and compare; nothing is sent when anything before the write is wrong. An opt-in hardware test (Fn + Q) exists but has not been run. Not wired into the app
 - 2026-12-25 — First hardware write (Fn + Q, then restored). The keyboard applies a write after about 140 ms, so `apply_key` polls the read-back; the first run read back too early, reported a false mismatch and did not restore the key (put back by hand afterwards)
 - 2026-12-25 — UX 0003 Decided (Option A); UX reference and plan updated. The decision itself is unchanged, so the ADR stays Accepted
+- 2026-12-25 — Apply wired into the app for key edits (ADR-0009): `apply_changes` and `restore_changes` in `crates/device`, restore point saved first, UX 0003 banner states. Not yet run on a real keyboard

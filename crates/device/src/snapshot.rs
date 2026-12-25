@@ -89,6 +89,16 @@ impl Snapshot {
         self.created
     }
 
+    /// A copy of the snapshot in which table `id` is replaced by `table`, or `None` if the
+    /// snapshot does not have that table.
+    #[must_use]
+    pub fn with_table(&self, id: TableId, table: KeyTable) -> Option<Self> {
+        let mut copy = self.clone();
+        let slot = copy.tables.iter_mut().find(|(saved, _)| *saved == id)?;
+        slot.1 = table;
+        Some(copy)
+    }
+
     /// The saved table `id`, if the snapshot has it.
     #[must_use]
     pub fn table(&self, id: TableId) -> Option<&KeyTable> {

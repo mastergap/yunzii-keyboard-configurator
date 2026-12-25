@@ -312,6 +312,17 @@ impl KeyTable {
         self.entries.get(column * ROWS + row).copied()
     }
 
+    /// A copy with the entry at `(column, row)` replaced, or `None` outside the matrix.
+    #[must_use]
+    pub fn with_raw(&self, column: usize, row: usize, raw: [u8; ENTRY_LEN]) -> Option<Self> {
+        if column >= COLUMNS || row >= ROWS {
+            return None;
+        }
+        let mut copy = self.clone();
+        *copy.entries.get_mut(column * ROWS + row)? = raw;
+        Some(copy)
+    }
+
     /// The decoded action at a matrix position, or `None` outside the matrix.
     #[must_use]
     pub fn action(&self, column: usize, row: usize) -> Option<KeyAction> {
