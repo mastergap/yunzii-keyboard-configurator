@@ -1,7 +1,7 @@
 # 0011. Fn layer overview
 
-- **Status:** Proposed
-- **Implementation:** Not started
+- **Status:** Accepted
+- **Implementation:** In progress
 - **Date:** 2026-12-25
 - **Supersedes / Superseded by:** —
 - **UX reference:** [UX 0006](../ux/0006-fn-layer-overview/README.md) (Decided: Option A, tinted keys with a short caption)
@@ -68,11 +68,12 @@ new dependencies.
 
 ## Implementation plan
 
-- [ ] Short captions: a function from `KeyAction` to a short name for catalogue keys, media functions and every `FirmwareFunction`, tested against the captured Fn table (every non-empty entry has a caption of at most 8 characters)
-- [ ] Kinds: classify each key of a layer from the keymap and pending edits (yours, built-in, not assigned), with tests
-- [ ] The keyboard canvas draws the captions and the kind styling on the Fn layer, plus the legend
+- [x] Short captions (`overview.rs`): a function from `KeyAction` to a short name for catalogue keys, media functions and every `FirmwareFunction`, tested against the captured Fn table (every non-empty entry has a caption of at most 8 characters)
+- [x] Kinds (`overview.rs`, `fn_overview` in the shell): classify each key of a layer from the keymap and pending edits (yours, built-in, not assigned), with tests
+- [x] The keyboard canvas draws the captions and the kind styling on the Fn layer, plus the legend
 - [ ] The inspector summary and the kind line of a selected key
 
 ## Changelog
 
 - 2026-12-25 — Proposed, after UX 0006 was decided (Option A)
+- 2026-12-25 — Accepted by the maintainer. Steps 1 to 3: captions, kinds, and the canvas drawing with the legend. Not yet seen in the window; the inspector summary is next

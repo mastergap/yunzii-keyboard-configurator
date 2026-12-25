@@ -4,9 +4,10 @@
 //! The layout and the hit-testing are plain data and arithmetic, so they are unit-tested without
 //! a window. Only `Keyboard::draw` touches the renderer.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
+use crate::overview::{Kind, Overview};
 use iced::mouse::{self, Cursor};
 use iced::widget::canvas::{self, Action, Frame, Geometry, LineDash, Path, Stroke, Text};
 use iced::{Alignment, Color, Event, Point, Rectangle, Renderer, Size, Theme, alignment};
@@ -284,12 +285,23 @@ impl Scale {
 pub struct KeyMarks {
     modified: HashSet<KeyId>,
     disabled: HashSet<KeyId>,
+    /// The Fn layer overview: what kind of entry each key holds and its caption (ADR-0011).
+    overview: HashMap<KeyId, Overview>,
 }
 
 impl KeyMarks {
     /// Marks a key as changed from its default.
     pub fn mark_modified(&mut self, id: KeyId) {
         self.modified.insert(id);
+    }
+
+    /// Shows `key` in the overview with its kind and caption.
+    pub fn set_overview(&mut self, id: KeyId, overview: Overview) {
+        self.overview.insert(id, overview);
+    }
+
+    pub fn overview(&self, id: KeyId) -> Option<Overview> {
+        self.overview.get(id).copied()
     }
 
     /// Forgets every modified marker.
@@ -344,7 +356,9 @@ impl<Message> canvas::Program<Message> for Keyboard<Message> {
         let mut frame = Frame::new(renderer, bounds.size());
         for key in layout() {
             let disabled = self.marks.is_disabled(key.id);
-            let fade = if disabled { 0.5 } else { 1.0 };
+            let shown = self.marks.overview(key.id);
+            let unassigned = shown.is_some_and(|shown| shown.kind == Kind::Unassigned);
+            let fade = if disabled || unassigned { 0.5 } else { 1.0 };
             let cell = scale.cell(key);
             let area = Rectangle {
                 x: cell.x + KEY_MARGIN,
@@ -357,20 +371,32 @@ impl<Message> canvas::Program<Message> for Keyboard<Message> {
             } else {
                 Path::rounded_rectangle(area.position(), area.size(), 7.0.into())
             };
-            frame.fill(&shape, with_alpha(palette.background.weak.color, fade));
+            let built_in = shown.is_some_and(|shown| shown.kind == Kind::BuiltIn);
+            let fill = if built_in {
+                palette.background.strong.color
+            } else {
+                palette.background.weak.color
+            };
+            frame.fill(&shape, with_alpha(fill, fade));
             let mut border = Stroke::default()
                 .with_color(with_alpha(palette.background.strong.color, fade))
                 .with_width(1.0);
-            if key.kind == KeyKind::System {
+            if key.kind == KeyKind::System || built_in {
                 border.line_dash = LineDash {
                     segments: &[4.0, 3.0],
                     offset: 0,
                 };
             }
             frame.stroke(&shape, border);
+            let captioned = shown.is_some_and(|shown| shown.caption.is_some());
+            let label_y = if captioned {
+                area.center().y - scale.unit * 0.1
+            } else {
+                area.center().y
+            };
             let label = Text {
                 content: key.label.to_owned(),
-                position: area.center(),
+                position: Point::new(area.center().x, label_y),
                 color: with_alpha(palette.background.weak.text, fade),
                 size: (scale.unit * 0.26).into(),
                 align_x: Alignment::Center.into(),
@@ -378,6 +404,9 @@ impl<Message> canvas::Program<Message> for Keyboard<Message> {
                 ..Text::default()
             };
             frame.fill_text(label);
+            if let Some(shown) = shown {
+                draw_caption(&mut frame, shown, area, scale.unit, palette, fade, accent);
+            }
             if disabled {
                 let y = area.center().y;
                 frame.stroke(
@@ -421,6 +450,62 @@ impl<Message> canvas::Program<Message> for Keyboard<Message> {
     }
 }
 
+/// The overview marks of a key: the caption under the label and, for a key the user can change,
+/// an accent bar along its bottom edge.
+fn draw_caption(
+    frame: &mut Frame,
+    shown: Overview,
+    area: Rectangle,
+    unit: f32,
+    palette: &iced::theme::palette::Extended,
+    fade: f32,
+    accent: Color,
+) {
+    if shown.kind == Kind::Yours {
+        frame.fill(
+            &Path::rounded_rectangle(
+                Point::new(area.x + 4.0, area.y + area.height - 5.0),
+                Size::new((area.width - 8.0).max(0.0), 3.0),
+                1.5.into(),
+            ),
+            accent,
+        );
+    }
+    let Some(caption) = shown.caption else {
+        return;
+    };
+    let size = unit * 0.2;
+    frame.fill_text(Text {
+        content: fit(caption, area.width, size),
+        position: Point::new(area.center().x, area.center().y + unit * 0.17),
+        color: with_alpha(palette.background.weak.text, fade),
+        size: size.into(),
+        align_x: Alignment::Center.into(),
+        align_y: alignment::Vertical::Center,
+        ..Text::default()
+    });
+}
+
+/// `caption` cut with an ellipsis so that it fits `width` at text `size` (about 0.55 em a
+/// character). Never wrapped.
+fn fit(caption: &str, width: f32, size: f32) -> String {
+    let cost = size * 0.55;
+    let mut used = 0.0;
+    let mut fitting = 0;
+    for _ in caption.chars() {
+        used += cost;
+        if used > width {
+            break;
+        }
+        fitting += 1;
+    }
+    if fitting == caption.chars().count() {
+        return caption.to_owned();
+    }
+    let kept: String = caption.chars().take(fitting.saturating_sub(1)).collect();
+    format!("{kept}…")
+}
+
 fn with_alpha(color: Color, alpha: f32) -> Color {
     Color {
         a: color.a * alpha,
@@ -436,7 +521,7 @@ mod tests {
 
     use yunzii_device::{FirmwareFunction, KeyAction};
 
-    use super::{KeyKind, KeyMarks, Scale, layout};
+    use super::{KeyKind, KeyMarks, Scale, fit, layout};
     use crate::testdata::captured_base_table;
 
     const EPSILON: f32 = 1e-4;
@@ -616,5 +701,25 @@ mod tests {
         assert!(!marks.is_disabled("Q"));
         marks.clear_modified();
         assert!(!marks.is_modified("Q"));
+    }
+
+    #[test]
+    fn a_caption_is_cut_with_an_ellipsis_when_it_does_not_fit() {
+        assert_eq!(fit("Bri +", 60.0, 10.0), "Bri +");
+        assert_eq!(fit("Windows key", 30.0, 10.0), "Wind…");
+        assert_eq!(fit("Anything", 1.0, 10.0), "…");
+    }
+
+    #[test]
+    fn a_key_can_carry_an_overview() {
+        use crate::overview::{Kind, Overview};
+        let mut marks = KeyMarks::default();
+        assert_eq!(marks.overview("Q"), None);
+        let shown = Overview {
+            kind: Kind::Yours,
+            caption: Some("Mute"),
+        };
+        marks.set_overview("Q", shown);
+        assert_eq!(marks.overview("Q"), Some(shown));
     }
 }
