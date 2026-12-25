@@ -10,6 +10,11 @@ const CHECKSUM_INPUT_LEN: usize = 7;
 /// Position of the checksum byte in a request.
 const CHECKSUM_INDEX: usize = 7;
 
+/// `0xFF` minus the sum of `bytes` (modulo 256): the checksum of every frame on this channel.
+pub(crate) fn checksum(bytes: &[u8]) -> u8 {
+    0xFF - bytes.iter().fold(0u8, |acc, b| acc.wrapping_add(*b))
+}
+
 /// Builds a request: `command`, two parameters, zero payload, and the checksum in byte 7.
 ///
 /// The checksum is `0xFF` minus the sum of bytes 0 to 6 (modulo 256), so bytes 0 to 7 always
@@ -20,10 +25,7 @@ pub fn build_request(command: u8, param1: u8, param2: u8) -> Report {
     bytes[0] = command;
     bytes[1] = param1;
     bytes[2] = param2;
-    let sum = bytes[..CHECKSUM_INPUT_LEN]
-        .iter()
-        .fold(0u8, |acc, b| acc.wrapping_add(*b));
-    bytes[CHECKSUM_INDEX] = 0xFF - sum;
+    bytes[CHECKSUM_INDEX] = checksum(&bytes[..CHECKSUM_INPUT_LEN]);
     Report::from_array(bytes)
 }
 

@@ -1,7 +1,7 @@
 # 0008. Writing configuration to the keyboard
 
-- **Status:** Proposed
-- **Implementation:** Not started
+- **Status:** Accepted
+- **Implementation:** In progress
 - **Date:** 2026-12-25
 - **Supersedes / Superseded by:** —
 - **UX reference:** — (the Apply flow already exists in [UX 0001](../ux/0001-app-shell/README.md); the
@@ -120,7 +120,7 @@ Option B, with these rules:
 
 ## Implementation plan
 
-- [ ] Write encoders for `0x13` and `0x15` in `crates/device`, byte-exact against the captured frames, with the reset refusal (mock transport, no hardware)
+- [x] Write encoders for `0x13` and `0x15` in `crates/device`, byte-exact against the captured frames, with the reset refusal (`write.rs`: `build_key_write` builds frames only; the profile is bounded to `0..3` structurally, the mapping of profiles 2 and 3 is still unconfirmed)
 - [ ] Snapshot: read the affected entries, save and load them (versioned, atomic, validated)
 - [ ] Apply a changed base-layer key: read, snapshot, write, read back, per-entry result; supervised hardware test
 - [ ] Same for the Fn layer
@@ -132,3 +132,5 @@ Option B, with these rules:
 ## Changelog
 
 - 2026-12-25 — Proposed
+- 2026-12-25 — Accepted by the maintainer (confirmed in session; status recorded here)
+- 2026-12-25 — Key-write frame encoders added (frames only, nothing is sent), reset refused

@@ -106,6 +106,33 @@ impl FirmwareFunction {
     }
 }
 
+impl FirmwareFunction {
+    /// The kind byte and the three data bytes of this function; the inverse of [`Self::decode`].
+    /// `None` for a Bluetooth slot outside `1..=3`, which the keyboard does not have.
+    #[must_use]
+    pub const fn encode(self) -> Option<(u8, [u8; 3])> {
+        Some(match self {
+            Self::Fn => (0x0A, [0x01, 0, 0]),
+            Self::Reset => (0x0A, [0x02, 0, 0]),
+            Self::WinLock => (0x0A, [0x03, 0, 0]),
+            Self::SwitchToWindows => (0x0A, [0x05, 0, 0]),
+            Self::SwitchToMacos => (0x0A, [0x05, 1, 0]),
+            Self::CheckBattery => (0x0A, [0x08, 0, 0]),
+            Self::PowerSave => (0x0A, [0x0C, 0, 0]),
+            Self::LightingModeLoop => (0x0D, [0x01, 0, 0]),
+            Self::BrightnessUp => (0x0D, [0x02, 1, 0]),
+            Self::BrightnessDown => (0x0D, [0x02, 2, 0]),
+            Self::SpeedDown => (0x0D, [0x03, 1, 0]),
+            Self::SpeedUp => (0x0D, [0x03, 2, 0]),
+            Self::EffectMode => (0x0D, [0x05, 0, 0]),
+            Self::Color => (0x0D, [0x05, 1, 0]),
+            Self::Bluetooth(slot @ 1..=3) => (0x0E, [0, slot - 1, 0]),
+            Self::Bluetooth(_) => return None,
+            Self::Wireless24G => (0x0E, [0, 5, 0]),
+        })
+    }
+}
+
 /// What one matrix position does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyAction {
@@ -147,6 +174,30 @@ impl KeyAction {
                 }
             }
             other => Self::Unknown(other),
+        }
+    }
+}
+
+impl KeyAction {
+    /// The 4-byte table entry for this action; the inverse of [`Self::decode`].
+    ///
+    /// `None` for what cannot be written faithfully: entries whose meaning is not known
+    /// ([`Self::Special`], [`Self::Unknown`]), the keyboard usage `0` (it would read back as
+    /// [`Self::Unassigned`]) and a Bluetooth slot the keyboard does not have.
+    #[must_use]
+    pub const fn encode(self) -> Option<[u8; ENTRY_LEN]> {
+        match self {
+            Self::Unassigned => Some([0; ENTRY_LEN]),
+            Self::Keyboard(0) | Self::Special { .. } | Self::Unknown(_) => None,
+            Self::Keyboard(usage) => Some([KIND_KEYBOARD, 0, usage, 0]),
+            Self::Consumer(usage) => {
+                let [low, high] = usage.to_le_bytes();
+                Some([KIND_CONSUMER, 0, low, high])
+            }
+            Self::Function(function) => match function.encode() {
+                Some((kind, [a, b, c])) => Some([kind, a, b, c]),
+                None => None,
+            },
         }
     }
 }
