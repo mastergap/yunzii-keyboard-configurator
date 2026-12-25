@@ -146,3 +146,4 @@ Option B, with these rules:
 - 2026-12-25 — `switch_profile` and `read_active_profile` in `crates/device`: read, send only when needed, poll the `0x85` reply to verify. Device layer only; no UI yet
 - 2026-12-25 — `switch_profile` run on hardware over all three profiles (maintainer's consent): each switch verified by the `0x85` read-back, profile restored. Profile 3 reads back as byte 1 = `02`
 - 2026-12-25 — The profile byte of `0x13` does not select the table: with Profile 1 active, a write with profile byte 1 changed table 0 (maintainer's consent; restored, verified). Only write with the active profile's index. The mapping of profiles 2 and 3 for writes is still unknown
+- 2026-12-25 — Second run with Profile 2 active: a `0x13` write with profile byte 0 changed table 1. So a write always goes to the active profile's table; the profile byte does not choose it (maintainer's consent; restored, verified, back on Profile 1)

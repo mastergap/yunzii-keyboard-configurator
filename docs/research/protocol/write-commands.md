@@ -49,7 +49,7 @@ custom colour and byte 4. A future restore feature must keep the original bytes.
 
 `13 PP II 00 00 00 00 CC` then `E0 E1 E2 E3` at bytes 8 to 11:
 
-- `PP` is the profile byte (`00` for Profile 1). **It does not select the table**: with Profile 1 active, a write with `PP` = `01` changed table 0 (the active profile) and left table 1 alone ([capture](captures/2026-12-25-write-profile-byte.txt)). Only write with `PP` equal to the active profile. `II` is the entry index, `column * 6 + row` as in
+- `PP` is the profile byte (`00` for Profile 1). **It does not select the table**: a write always goes to the table of the **active** profile. With Profile 1 active, `PP` = `01` changed table 0; with Profile 2 active, `PP` = `00` changed table 1 ([capture](captures/2026-12-25-write-profile-byte.txt)). To change another profile, switch to it first, write, and switch back. Send `PP` equal to the active profile. `II` is the entry index, `column * 6 + row` as in
   [keymap-tables.md](keymap-tables.md) (Ins is `0x55` = 85, column 14 row 1).
 - `E0..E3` is the 4-byte table entry that ends up stored. Both writes read back exactly as sent.
 - Default Ins: `00 00 49 00` (`0x49` = Insert). Combo L-Ctrl + C: `00 E0 06 00`.
