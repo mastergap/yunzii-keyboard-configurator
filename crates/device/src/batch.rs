@@ -184,7 +184,9 @@ fn restore_one<T: Transport + ?Sized>(
         Err(crate::snapshot::CaptureError::Read(error)) => {
             return ChangeResult::Refused(ApplyError::Read(error));
         }
-        Err(crate::snapshot::CaptureError::Invalid(_)) => {
+        Err(
+            crate::snapshot::CaptureError::Invalid(_) | crate::snapshot::CaptureError::Lighting(_),
+        ) => {
             return ChangeResult::Refused(ApplyError::NotInSnapshot);
         }
     };

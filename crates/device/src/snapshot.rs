@@ -5,22 +5,31 @@
 //! in part.
 //!
 //! ```text
-//! yunzii-b75-pro-snapshot 1
+//! yunzii-b75-pro-snapshot 2
 //! created 1766650000
+//! lighting <14 lowercase hex digits>
 //! table base 0 <768 lowercase hex digits>
 //! table fn <768 lowercase hex digits>
 //! ```
+//!
+//! Version 1 (no `lighting` line) is still read, and still written when a snapshot has no
+//! lighting state. The lighting line is the seven data bytes of the lighting state, as read
+//! (ADR-0012).
 
 use std::fmt::{self, Write as _};
 
 use crate::keymap::{BASE_LAYERS, KeyTable, KeymapError, TABLE_BYTES, TableId, read_table};
+use crate::lighting::{LightingError, LightingState, read_lighting};
 use crate::transport::Transport;
 
 /// Largest snapshot text that is accepted when loading.
 pub const MAX_SNAPSHOT_BYTES: usize = 16 * 1024;
 /// Most tables one snapshot holds: the base layers and the Fn layer.
 const MAX_TABLES: usize = BASE_LAYERS as usize + 1;
-const HEADER: &str = "yunzii-b75-pro-snapshot 1";
+const HEADER_V1: &str = "yunzii-b75-pro-snapshot 1";
+const HEADER_V2: &str = "yunzii-b75-pro-snapshot 2";
+/// The seven data bytes of the lighting state, in hex digits.
+const LIGHTING_HEX_LEN: usize = 14;
 
 /// Why a snapshot is invalid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,8 +46,11 @@ pub enum SnapshotError {
     BadTable(usize),
     /// The same table appears twice.
     DuplicateTable,
-    /// There are no tables, or more than a keyboard has.
+    /// There are no tables (and no lighting state), or more than a keyboard has.
     TableCount,
+    /// The `lighting` line is not well formed, appears in a version 1 file, or holds a value the
+    /// keyboard does not have (1-based line number).
+    BadLighting(usize),
 }
 
 impl fmt::Display for SnapshotError {
@@ -51,6 +63,7 @@ impl fmt::Display for SnapshotError {
             Self::BadTable(line) => write!(f, "the table data on line {line} is not valid"),
             Self::DuplicateTable => f.write_str("a table appears twice"),
             Self::TableCount => f.write_str("the snapshot has no tables or too many"),
+            Self::BadLighting(line) => write!(f, "the lighting data on line {line} is not valid"),
         }
     }
 }
@@ -62,6 +75,7 @@ impl std::error::Error for SnapshotError {}
 pub struct Snapshot {
     created: u64,
     tables: Vec<(TableId, KeyTable)>,
+    lighting: Option<LightingState>,
 }
 
 impl Snapshot {
@@ -80,7 +94,34 @@ impl Snapshot {
                 return Err(SnapshotError::DuplicateTable);
             }
         }
-        Ok(Self { created, tables })
+        Ok(Self {
+            created,
+            tables,
+            lighting: None,
+        })
+    }
+
+    /// A snapshot of the lighting state alone, taken at `created`.
+    #[must_use]
+    pub const fn of_lighting(created: u64, lighting: LightingState) -> Self {
+        Self {
+            created,
+            tables: Vec::new(),
+            lighting: Some(lighting),
+        }
+    }
+
+    /// The same snapshot with the lighting state `lighting` kept as well.
+    #[must_use]
+    pub fn with_lighting(mut self, lighting: LightingState) -> Self {
+        self.lighting = Some(lighting);
+        self
+    }
+
+    /// The saved lighting state, if the snapshot has one.
+    #[must_use]
+    pub const fn lighting(&self) -> Option<&LightingState> {
+        self.lighting.as_ref()
     }
 
     /// When the snapshot was taken, in seconds since the Unix epoch.
@@ -110,7 +151,19 @@ impl Snapshot {
     /// The text form, as written to a file.
     #[must_use]
     pub fn to_text(&self) -> String {
-        let mut text = format!("{HEADER}\ncreated {}\n", self.created);
+        let header = if self.lighting.is_some() {
+            HEADER_V2
+        } else {
+            HEADER_V1
+        };
+        let mut text = format!("{header}\ncreated {}\n", self.created);
+        if let Some(lighting) = &self.lighting {
+            text.push_str("lighting ");
+            for byte in lighting.data() {
+                let _ = write!(text, "{byte:02x}");
+            }
+            text.push('\n');
+        }
         for (id, table) in &self.tables {
             let name = match id {
                 TableId::Base(layer) => format!("base {layer}"),
@@ -134,26 +187,53 @@ impl Snapshot {
         if text.len() > MAX_SNAPSHOT_BYTES {
             return Err(SnapshotError::TooLarge);
         }
-        let mut lines = text.lines();
-        if lines.next() != Some(HEADER) {
-            return Err(SnapshotError::BadHeader);
-        }
+        let mut lines = text.lines().peekable();
+        let version_two = match lines.next() {
+            Some(HEADER_V1) => false,
+            Some(HEADER_V2) => true,
+            _ => return Err(SnapshotError::BadHeader),
+        };
         let created = lines
             .next()
             .and_then(|line| line.strip_prefix("created "))
             .filter(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
             .and_then(|digits| digits.parse().ok())
             .ok_or(SnapshotError::BadCreated)?;
+        let mut lighting = None;
+        let mut first_table_line = 3;
+        if version_two && let Some(line) = lines.next_if(|line| line.starts_with("lighting ")) {
+            lighting = Some(parse_lighting_line(line)?);
+            first_table_line = 4;
+        }
         let mut tables = Vec::new();
         for (offset, line) in lines.enumerate() {
-            let number = offset + 3;
+            let number = offset + first_table_line;
+            if version_two && line.starts_with("lighting ") {
+                return Err(SnapshotError::BadLighting(number));
+            }
             tables.push(parse_table_line(line, number)?);
             if tables.len() > MAX_TABLES {
                 return Err(SnapshotError::TableCount);
             }
         }
-        Self::new(created, tables)
+        match lighting {
+            Some(lighting) if tables.is_empty() => Ok(Self::of_lighting(created, lighting)),
+            Some(lighting) => Ok(Self::new(created, tables)?.with_lighting(lighting)),
+            None => Self::new(created, tables),
+        }
     }
+}
+
+/// `lighting <14 lowercase hex digits>`, on line 3.
+fn parse_lighting_line(line: &str) -> Result<LightingState, SnapshotError> {
+    let bad = SnapshotError::BadLighting(3);
+    let hex = line.strip_prefix("lighting ").ok_or(bad)?;
+    if hex.len() != LIGHTING_HEX_LEN {
+        return Err(bad);
+    }
+    let bytes = decode_hex_bytes(hex).ok_or(bad)?;
+    let data = <[u8; 7]>::try_from(bytes).map_err(|_| bad)?;
+    LightingState::from_data(data).map_err(|_| bad)
 }
 
 fn parse_table_line(line: &str, number: usize) -> Result<(TableId, KeyTable), SnapshotError> {
@@ -188,6 +268,11 @@ fn decode_hex(hex: &str) -> Option<Vec<u8>> {
     if hex.len() != TABLE_BYTES * 2 {
         return None;
     }
+    decode_hex_bytes(hex)
+}
+
+/// Lowercase hex only and an even length.
+fn decode_hex_bytes(hex: &str) -> Option<Vec<u8>> {
     let digit = |byte: u8| match byte {
         b'0'..=b'9' => Some(byte - b'0'),
         b'a'..=b'f' => Some(byte - b'a' + 10),
@@ -219,11 +304,32 @@ pub fn capture<T: Transport + ?Sized>(
     Snapshot::new(created, saved).map_err(CaptureError::Invalid)
 }
 
+/// [`capture`] that also keeps the lighting state (read command `0x87` only). `tables` may be
+/// empty when only the lighting state is needed.
+///
+/// # Errors
+///
+/// [`CaptureError::Read`] or [`CaptureError::Lighting`] if a read fails, [`CaptureError::Invalid`]
+/// for a duplicated list of tables.
+pub fn capture_with_lighting<T: Transport + ?Sized>(
+    transport: &mut T,
+    tables: &[TableId],
+    created: u64,
+) -> Result<Snapshot, CaptureError> {
+    let lighting = read_lighting(transport).map_err(CaptureError::Lighting)?;
+    if tables.is_empty() {
+        return Ok(Snapshot::of_lighting(created, lighting));
+    }
+    Ok(capture(transport, tables, created)?.with_lighting(lighting))
+}
+
 /// Why a snapshot could not be taken.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CaptureError {
     /// Reading a table from the keyboard failed.
     Read(KeymapError),
+    /// Reading the lighting state failed.
+    Lighting(LightingError),
     /// The requested set of tables is not valid.
     Invalid(SnapshotError),
 }
@@ -232,6 +338,7 @@ impl fmt::Display for CaptureError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Read(error) => error.fmt(f),
+            Self::Lighting(error) => error.fmt(f),
             Self::Invalid(error) => error.fmt(f),
         }
     }
@@ -241,8 +348,11 @@ impl std::error::Error for CaptureError {}
 
 #[cfg(test)]
 mod tests {
-    use super::{CaptureError, MAX_SNAPSHOT_BYTES, Snapshot, SnapshotError, capture};
+    use super::{
+        CaptureError, MAX_SNAPSHOT_BYTES, Snapshot, SnapshotError, capture, capture_with_lighting,
+    };
     use crate::keymap::{KeyTable, KeymapError, TABLE_BYTES, TableId};
+    use crate::lighting::{Effect, LightingState};
     use crate::report::{FEATURE_REPORT_LEN, Report};
     use crate::transport::{MockTransport, TransportError};
 
@@ -296,7 +406,7 @@ mod tests {
         let hex = "00".repeat(TABLE_BYTES);
         let cases = [
             ("", SnapshotError::BadHeader),
-            ("yunzii-b75-pro-snapshot 2\n", SnapshotError::BadHeader),
+            ("yunzii-b75-pro-snapshot 3\n", SnapshotError::BadHeader),
             (
                 &with_line(0, "yunzii-b75-pro-snapshot 1 "),
                 SnapshotError::BadHeader,
@@ -421,5 +531,102 @@ mod tests {
             Err(CaptureError::Read(KeymapError::InvalidLayer(7)))
         );
         assert_eq!(transport.sent().len(), 0);
+    }
+
+    fn lighting() -> LightingState {
+        let mut bytes = [0u8; FEATURE_REPORT_LEN];
+        bytes[..8].copy_from_slice(&[0x87, 0x0B, 0x04, 0x04, 0x11, 0xB0, 0x56, 0x03]);
+        LightingState::from_reply(&Report::from_array(bytes)).unwrap()
+    }
+
+    #[test]
+    fn a_snapshot_with_lighting_survives_text_and_keeps_the_exact_bytes() {
+        let snapshot = sample().with_lighting(lighting());
+        let text = snapshot.to_text();
+        assert!(text.starts_with(
+            "yunzii-b75-pro-snapshot 2\ncreated 1766650000\nlighting 0b040411b05603\n"
+        ));
+        let parsed = Snapshot::parse(&text).unwrap();
+        assert_eq!(parsed, snapshot);
+        assert_eq!(parsed.lighting().unwrap().effect(), Effect::ColorSpring);
+    }
+
+    #[test]
+    fn a_snapshot_of_lighting_alone_is_valid_and_one_without_lighting_stays_version_one() {
+        let alone = Snapshot::of_lighting(5, lighting());
+        assert_eq!(Snapshot::parse(&alone.to_text()).unwrap(), alone);
+        assert!(
+            sample()
+                .to_text()
+                .starts_with("yunzii-b75-pro-snapshot 1\n")
+        );
+        assert_eq!(sample().lighting(), None);
+    }
+
+    #[test]
+    fn a_malformed_or_misplaced_lighting_line_is_refused() {
+        let good = sample().with_lighting(lighting()).to_text();
+        let refuse = |text: String, expected: SnapshotError| {
+            assert_eq!(Snapshot::parse(&text), Err(expected), "{text}");
+        };
+        let bad = SnapshotError::BadLighting(3);
+        refuse(
+            good.replace("lighting 0b040411b05603", "lighting 0b040411b056"),
+            bad,
+        );
+        refuse(
+            good.replace("lighting 0b040411b05603", "lighting 0B040411B05603"),
+            bad,
+        );
+        refuse(
+            good.replace("lighting 0b040411b05603", "lighting 0b050411b05603"),
+            bad,
+        );
+        refuse(
+            good.replace("lighting 0b040411b05603", "lighting 0b040421b05603"),
+            bad,
+        );
+        refuse(
+            good.replace("snapshot 2", "snapshot 1"),
+            SnapshotError::BadLine(3),
+        );
+        let twice = good.replacen("table", "lighting 0b040411b05603\ntable", 1);
+        refuse(twice, SnapshotError::BadLighting(4));
+        refuse(
+            "yunzii-b75-pro-snapshot 2\ncreated 1\n".to_owned(),
+            SnapshotError::TableCount,
+        );
+    }
+
+    #[test]
+    fn capture_with_lighting_reads_the_state_first_then_the_tables() {
+        let mut replies = vec![Ok(lighting_reply())];
+        replies.extend(
+            table(3)
+                .to_bytes()
+                .chunks(FEATURE_REPORT_LEN)
+                .map(|page| Ok(Report::from_slice(page).unwrap())),
+        );
+        let mut transport = MockTransport::with_replies(replies);
+        let snapshot = capture_with_lighting(&mut transport, &[TableId::Fn], 9).unwrap();
+        assert_eq!(snapshot.lighting(), Some(&lighting()));
+        assert_eq!(snapshot.table(TableId::Fn), Some(&table(3)));
+        assert_eq!(transport.sent()[0].as_bytes()[0], 0x87);
+
+        let mut transport = MockTransport::with_replies([Ok(lighting_reply())]);
+        let alone = capture_with_lighting(&mut transport, &[], 9).unwrap();
+        assert_eq!(alone, Snapshot::of_lighting(9, lighting()));
+
+        let mut failing = MockTransport::with_replies([Err(TransportError::Disconnected)]);
+        assert!(matches!(
+            capture_with_lighting(&mut failing, &[], 9),
+            Err(CaptureError::Lighting(_))
+        ));
+    }
+
+    fn lighting_reply() -> Report {
+        let mut bytes = [0u8; FEATURE_REPORT_LEN];
+        bytes[..8].copy_from_slice(&[0x87, 0x0B, 0x04, 0x04, 0x11, 0xB0, 0x56, 0x03]);
+        Report::from_array(bytes)
     }
 }
