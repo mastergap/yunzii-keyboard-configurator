@@ -1,13 +1,14 @@
 //! The key inspector (UX 0004 Option A): the current assignment, a searchable picker of keys
 //! and media functions, and Reset key. Built from plain widgets.
 
-use iced::widget::{Row, button, column, container, row, scrollable, text, text_input};
+use iced::widget::{Row, Space, button, column, container, row, scrollable, text, text_input};
 use iced::{Element, Fill};
 use yunzii_device::{KeyAction, KeyTarget, WriteLayer};
 
 use crate::assignments::{KeymapState, describe, is_locked};
 use crate::catalogue::{Group, Tab, matching};
 use crate::keyboard::Key;
+use crate::overview::{Counts, Kind, fn_layer};
 use crate::pending::Pending;
 
 /// What the picker is showing.
@@ -81,7 +82,10 @@ impl<'a, Message: Clone + 'a> Inspector<'a, Message> {
     pub fn build(self) -> Element<'a, Message> {
         let mut lines = column![text("Inspector").size(18)].spacing(10);
         let Some(key) = self.key else {
-            return lines.push(text("Select a key on the keyboard.")).into();
+            return lines
+                .push(text("Select a key on the keyboard."))
+                .push(self.fn_summary())
+                .into();
         };
         lines = lines.push(text(format!("Key: {}", key.label)).size(15));
         match key_state(self.key, self.layer, self.keymap) {
@@ -89,12 +93,29 @@ impl<'a, Message: Clone + 'a> Inspector<'a, Message> {
             KeyState::Unavailable(reason) => lines.push(text(reason)).into(),
             KeyState::Locked(read) => lines
                 .push(text(format!("Does: {}", describe(read))))
+                .push(text(Kind::BuiltIn.label()))
                 .push(text(
                     "This is a built-in keyboard function. The app does not change it.",
                 ))
                 .into(),
             KeyState::Editable(read) => self.editable(lines, key, read),
         }
+    }
+
+    /// On the Fn layer with a keymap: how many keys are yours, built-in and not assigned.
+    fn fn_summary(&self) -> Element<'a, Message> {
+        let KeymapState::Loaded(keymap) = self.keymap else {
+            return Space::new().into();
+        };
+        if self.layer != WriteLayer::Fn {
+            return Space::new().into();
+        }
+        let counts = Counts::of(&fn_layer(keymap, self.pending));
+        text(format!(
+            "{} yours, {} built-in, {} not assigned.",
+            counts.yours, counts.built_in, counts.unassigned
+        ))
+        .into()
     }
 
     fn editable(
@@ -107,6 +128,14 @@ impl<'a, Message: Clone + 'a> Inspector<'a, Message> {
         let edit = self.pending.key_edit(target(key, self.layer, profile));
         let current = edit.map_or(read, |edit| edit.action);
         let mut card = column![text(format!("Does: {}", describe(current))).size(15)].spacing(2);
+        if self.layer == WriteLayer::Fn {
+            let kind = if current == KeyAction::Unassigned {
+                Kind::Unassigned
+            } else {
+                Kind::Yours
+            };
+            card = card.push(text(kind.label()));
+        }
         if edit.is_some() {
             card = card.push(text(format!("Was: {} (unsaved)", describe(read))));
         } else {
