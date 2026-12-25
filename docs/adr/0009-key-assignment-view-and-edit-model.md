@@ -96,7 +96,7 @@ Option A.
 ## Implementation plan
 
 - [x] Layout table with matrix positions, and a test against the captured base table
-- [ ] Read the keymap on connect (read-only) and show each key's current assignment, with the read-failure state
+- [x] Read the keymap on connect (read-only) and show each key's current assignment, with the read-failure state
 - [ ] Catalogue of names to `KeyAction` (keys and media), with round-trip tests
 - [ ] Edit model: `Pending` holds edits with "was"; sidebar and banner counts derive from it
 - [ ] Inspector per UX 0004 Option A: card, tabs, search, groups, Reset key, locked keys, "soon" markers
@@ -107,3 +107,4 @@ Option A.
 - 2026-12-25 — Proposed
 - 2026-12-25 — Accepted by the maintainer (confirmed in session; status recorded in the first implementation PR)
 - 2026-12-25 — Layout table: every drawn key carries its matrix `(column, row)`, tested against the captured base table. The drawn navigation labels now match the keys the keyboard stores (Ins, End, PgUp, PgDn)
+- 2026-12-25 — Keymap read on connect (read-only, base layer 0 and the Fn layer, on a background thread), with Reading and Failed states; the inspector shows the raw meaning until the catalogue exists. The active profile cannot be read yet, so Profile 1 is shown

@@ -6,9 +6,12 @@
 use iced::widget::{Space, button, canvas, column, container, row, rule, text};
 use iced::{Element, Fill, Theme};
 
+use yunzii_device::KeyAction;
+
 use crate::access::{self, AccessSetup, Drawer, Drawers};
+use crate::assignments::{KeymapState, describe};
 use crate::connection::Connection;
-use crate::keyboard::{KeyId, KeyMarks, Keyboard};
+use crate::keyboard::{self, KeyId, KeyMarks, Keyboard};
 use crate::pending::Pending;
 use crate::theme::Appearance;
 
@@ -88,6 +91,7 @@ pub struct View<'a, Message> {
     pub closing: bool,
     pub selected_key: Option<KeyId>,
     pub marks: &'a KeyMarks,
+    pub keymap: &'a KeymapState,
     pub on_key_select: fn(KeyId) -> Message,
     pub on_select: fn(Section) -> Message,
     pub on_theme_toggle: Message,
@@ -401,9 +405,21 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
     }
 
     fn selected_key_text(&self) -> String {
-        match self.selected_key {
-            Some(id) => format!("Selected key: {id}"),
-            None => "Select a key on the keyboard.".to_owned(),
+        let Some(id) = self.selected_key else {
+            return "Select a key on the keyboard.".to_owned();
+        };
+        let found = |action: Option<KeyAction>| action.map_or("unknown".to_owned(), describe);
+        match (self.keymap, keyboard::key(id)) {
+            (KeymapState::Loaded(keymap), Some(key)) => format!(
+                "Selected key: {id}\nDoes: {}\nWith Fn: {}",
+                found(keymap.base_action(key)),
+                found(keymap.fn_action(key)),
+            ),
+            (KeymapState::Reading, _) => format!("Selected key: {id}\nReading the keymap…"),
+            (KeymapState::Failed(reason), _) => {
+                format!("Selected key: {id}\nCould not read the keymap: {reason}")
+            }
+            _ => format!("Selected key: {id}"),
         }
     }
 

@@ -222,6 +222,11 @@ pub fn layout() -> &'static [Key] {
     &LAYOUT
 }
 
+/// The key with this id, if the board has one.
+pub fn key(id: KeyId) -> Option<&'static Key> {
+    layout().iter().find(|key| key.id == id)
+}
+
 /// Where the board sits inside a drawing area: one key unit in pixels, and the top-left corner.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Scale {

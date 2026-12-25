@@ -3,6 +3,7 @@
 //! The shell (sidebar, inspector, banner) is built up step by step, see ADR-0006.
 
 mod access;
+mod assignments;
 mod connection;
 mod keyboard;
 mod pending;
@@ -10,6 +11,7 @@ mod shell;
 mod theme;
 
 use access::{AccessSetup, Drawer, Drawers, SetupOutcome};
+use assignments::{Keymap, KeymapState};
 use connection::Connection;
 use iced::theme::Mode;
 use iced::{Element, Subscription, Task, Theme, window};
@@ -34,6 +36,7 @@ struct App {
     closing: Option<window::Id>,
     selected_key: Option<KeyId>,
     key_marks: KeyMarks,
+    keymap: KeymapState,
 }
 
 /// Everything that can happen in the UI.
@@ -58,12 +61,13 @@ enum Message {
     SetupDismissed,
     DrawerToggled(Drawer),
     CopyCommandsRequested,
+    KeymapRead(Result<Box<Keymap>, String>),
 }
 
 impl App {
     /// Starts the app with a first scan for the keyboard.
     fn new() -> (Self, Task<Message>) {
-        let app = Self {
+        let mut app = Self {
             theme: ThemeState::default(),
             connection: Connection::scan(),
             access: AccessSetup::default(),
@@ -73,8 +77,11 @@ impl App {
             closing: None,
             selected_key: None,
             key_marks: KeyMarks::default(),
+            keymap: KeymapState::default(),
         };
-        (app, iced::system::theme().map(Message::SystemThemeChanged))
+        let read = app.start_reading();
+        let theme = iced::system::theme().map(Message::SystemThemeChanged);
+        (app, Task::batch([theme, read]))
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
@@ -90,7 +97,16 @@ impl App {
         if starts_setup {
             return Task::perform(access::run_setup_in_background(), Message::SetupFinished);
         }
-        Task::none()
+        self.start_reading()
+    }
+
+    /// Reads the keymap once a keyboard is connected and nothing was read yet.
+    fn start_reading(&mut self) -> Task<Message> {
+        if !self.connection.is_detected() || self.keymap != KeymapState::NotRead {
+            return Task::none();
+        }
+        self.keymap = KeymapState::Reading;
+        Task::perform(assignments::read_in_background(), Message::KeymapRead)
     }
 
     /// Applies a message to the state. Returns the window to close, if the message ends the app.
@@ -138,6 +154,7 @@ impl App {
                 }
             }
             Message::SetupDismissed => self.access.dismiss_done(),
+            Message::KeymapRead(result) => self.keymap = KeymapState::from_result(result),
             Message::CloseRequested(id) => {
                 if self.pending.total() == 0 {
                     return Some(id);
@@ -161,6 +178,7 @@ impl App {
     /// Looks for the keyboard again and lets the access banner react to the result.
     fn rescan(&mut self) {
         self.connection = Connection::scan();
+        self.keymap = KeymapState::NotRead;
         self.connection_changed();
     }
 
@@ -201,6 +219,7 @@ impl App {
             closing: self.closing.is_some(),
             selected_key: self.selected_key,
             marks: &self.key_marks,
+            keymap: &self.keymap,
             on_key_select: Message::KeySelected,
             on_select: Message::SectionSelected,
             on_theme_toggle: Message::ThemeToggled,
@@ -233,7 +252,9 @@ fn main() -> iced::Result {
 
 #[cfg(test)]
 mod tests {
-    use super::{AccessSetup, App, Connection, Drawer, Message, Mode, Section, SetupOutcome};
+    use super::{
+        AccessSetup, App, Connection, Drawer, KeymapState, Message, Mode, Section, SetupOutcome,
+    };
     use crate::theme::Appearance;
     use iced::window;
 
@@ -306,6 +327,28 @@ mod tests {
             app.apply(message);
             assert_eq!(app.pending.total(), 0);
         }
+    }
+
+    #[test]
+    fn a_finished_read_is_kept_and_a_rescan_asks_for_a_new_one() {
+        let mut app = App::default();
+        app.apply(Message::KeymapRead(Err("unplugged".to_owned())));
+        assert_eq!(app.keymap, KeymapState::Failed("unplugged".to_owned()));
+        app.apply(Message::RescanRequested);
+        assert_eq!(app.keymap, KeymapState::NotRead);
+    }
+
+    #[test]
+    fn the_keymap_is_read_only_with_a_keyboard_and_only_once() {
+        let mut app = App::default();
+        let _ = app.start_reading();
+        assert_eq!(app.keymap, KeymapState::NotRead);
+        app.connection = Connection::Detected;
+        let _ = app.start_reading();
+        assert_eq!(app.keymap, KeymapState::Reading);
+        app.keymap = KeymapState::Failed("x".to_owned());
+        let _ = app.start_reading();
+        assert_eq!(app.keymap, KeymapState::Failed("x".to_owned()));
     }
 
     #[test]
