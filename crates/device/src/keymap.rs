@@ -20,7 +20,8 @@ pub const BASE_LAYERS: u8 = 3;
 
 const COMMAND_BASE: u8 = 0x89;
 const COMMAND_FN: u8 = 0x90;
-const ENTRY_LEN: usize = 4;
+/// Bytes in one table entry.
+pub const ENTRY_LEN: usize = 4;
 const ENTRIES: usize = COLUMNS * ROWS;
 /// Pages that carry entries: 96 entries of 4 bytes at 16 entries per 64-byte page. The vendor app
 /// also reads two more pages; they were all zero in the capture and are not requested here.
