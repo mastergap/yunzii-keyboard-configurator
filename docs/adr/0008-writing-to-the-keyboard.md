@@ -4,8 +4,8 @@
 - **Implementation:** In progress
 - **Date:** 2026-12-25
 - **Supersedes / Superseded by:** —
-- **UX reference:** — (the Apply flow already exists in [UX 0001](../ux/0001-app-shell/README.md); the
-  verification-failed and restore states are new UI and need a UX proposal first, see the plan)
+- **UX reference:** [UX 0003](../ux/0003-apply-verification-and-restore/README.md) (Decided: Option A, the
+  unsaved-changes banner from [UX 0001](../ux/0001-app-shell/README.md) reports the result and offers Restore)
 
 ## Context
 
@@ -126,7 +126,8 @@ Option B, with these rules:
 - [x] Same for the Fn layer (hardware test run on 2026-12-25: Fn + Q set to Brightness Up, verified, restored, whole table identical; the first run showed that a write takes effect after a short delay, so the read-back polls)
 - [ ] `0x05` profile switch (encoder, read-back through the active-profile read)
 - [ ] `0x07` lighting with read-modify-write that keeps unknown bytes
-- [ ] UX proposal and decision for the verification-failed and restore states, then wire them into Apply
+- [x] UX proposal and decision for the verification-failed and restore states (UX 0003, Option A)
+- [ ] Wire Apply into the app: the banner states of UX 0003 (writing, verified, did not take, connection lost, keyboard changed, restored), with Restore
 - [ ] Capture and document what is still missing (key disabling, three-key combos, macros, per-key lighting, settings) before covering them
 
 ## Changelog
@@ -137,3 +138,4 @@ Option B, with these rules:
 - 2026-12-25 — Snapshots: format, capture through read commands only, and an on-disk store (newest 10 kept). Nothing is wired into the app yet
 - 2026-12-25 — `apply_key`: read, check against the snapshot, write one key, read the whole table back and compare; nothing is sent when anything before the write is wrong. An opt-in hardware test (Fn + Q) exists but has not been run. Not wired into the app
 - 2026-12-25 — First hardware write (Fn + Q, then restored). The keyboard applies a write after about 140 ms, so `apply_key` polls the read-back; the first run read back too early, reported a false mismatch and did not restore the key (put back by hand afterwards)
+- 2026-12-25 — UX 0003 Decided (Option A); UX reference and plan updated. The decision itself is unchanged, so the ADR stays Accepted
