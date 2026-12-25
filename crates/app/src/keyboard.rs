@@ -227,6 +227,13 @@ pub fn key(id: KeyId) -> Option<&'static Key> {
     layout().iter().find(|key| key.id == id)
 }
 
+/// The key stored at a matrix position, if the board has one there.
+pub fn key_at_position(column: usize, row: usize) -> Option<&'static Key> {
+    layout()
+        .iter()
+        .find(|key| usize::from(key.column) == column && usize::from(key.row) == row)
+}
+
 /// Where the board sits inside a drawing area: one key unit in pixels, and the top-left corner.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Scale {
@@ -300,13 +307,13 @@ impl KeyMarks {
 }
 
 /// The keyboard as an iced canvas program.
-pub struct Keyboard<'a, Message> {
+pub struct Keyboard<Message> {
     pub selected: Option<KeyId>,
-    pub marks: &'a KeyMarks,
+    pub marks: KeyMarks,
     pub on_select: fn(KeyId) -> Message,
 }
 
-impl<Message> canvas::Program<Message> for Keyboard<'_, Message> {
+impl<Message> canvas::Program<Message> for Keyboard<Message> {
     type State = ();
 
     fn update(

@@ -2,12 +2,12 @@
 //! (ADR-0009). Reading only; nothing here writes to the device.
 
 use yunzii_device::{
-    HidApiTransport, KeyAction, KeyTable, KeymapError, TableId, Transport, enumerate_hid_devices,
-    read_table, select_config_interface,
+    HidApiTransport, KeyAction, KeyTable, KeymapError, TableId, Transport, WriteLayer,
+    enumerate_hid_devices, read_table, select_config_interface,
 };
 
 use crate::catalogue::name_of;
-use crate::keyboard::Key;
+use crate::keyboard::{Key, KeyKind};
 
 /// The tables the Keys section shows: base layer 0 (Profile 1) and the Fn layer.
 ///
@@ -19,6 +19,14 @@ pub struct Keymap {
 }
 
 impl Keymap {
+    /// What `key` does on `layer`.
+    pub fn action(&self, layer: WriteLayer, key: &Key) -> Option<KeyAction> {
+        match layer {
+            WriteLayer::Base => self.base_action(key),
+            WriteLayer::Fn => self.fn_action(key),
+        }
+    }
+
     /// What `key` does on the base layer.
     pub fn base_action(&self, key: &Key) -> Option<KeyAction> {
         self.base
@@ -87,6 +95,16 @@ pub async fn read_in_background() -> Result<Box<Keymap>, String> {
     receiver
         .await
         .unwrap_or_else(|_| Err("the keymap reader stopped unexpectedly".to_owned()))
+}
+
+/// Whether the app must leave a key alone: built-in functions, entries it has no name for, and
+/// the keys the firmware reserves on the base layer. An empty position can be assigned.
+pub fn is_locked(key: &Key, layer: WriteLayer, read: KeyAction) -> bool {
+    if read == KeyAction::Unassigned {
+        return false;
+    }
+    let reserved = layer == WriteLayer::Base && key.kind != KeyKind::Normal;
+    reserved || name_of(read).is_none()
 }
 
 fn named_or(action: KeyAction, raw: impl FnOnce() -> String) -> String {
@@ -172,6 +190,22 @@ mod tests {
             KeymapState::from_result(Ok(Box::new(keymap))),
             KeymapState::Loaded(_)
         ));
+    }
+
+    #[test]
+    fn built_in_functions_unknown_entries_and_reserved_keys_are_locked() {
+        use super::is_locked;
+        use yunzii_device::WriteLayer::{Base, Fn};
+        let q = key("Q");
+        assert!(!is_locked(q, Base, KeyAction::Keyboard(0x14)));
+        assert!(!is_locked(q, Fn, KeyAction::Unassigned));
+        assert!(!is_locked(q, Fn, KeyAction::Consumer(0xE9)));
+        assert!(is_locked(q, Fn, KeyAction::Function(FirmwareFunction::Fn)));
+        assert!(is_locked(q, Base, KeyAction::Keyboard(0xF0)));
+        assert!(is_locked(q, Base, KeyAction::Unknown([1, 2, 3, 4])));
+        assert!(is_locked(key("Space"), Base, KeyAction::Keyboard(0x2C)));
+        assert!(is_locked(key("Knob"), Base, KeyAction::Keyboard(0x14)));
+        assert!(!is_locked(key("Space"), Fn, KeyAction::Keyboard(0x2C)));
     }
 
     #[test]

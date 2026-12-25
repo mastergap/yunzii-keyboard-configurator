@@ -6,11 +6,13 @@
 use iced::widget::{Space, button, canvas, column, container, row, rule, text};
 use iced::{Element, Fill, Theme};
 
-use yunzii_device::KeyAction;
+use yunzii_device::WriteLayer;
 
 use crate::access::{self, AccessSetup, Drawer, Drawers};
-use crate::assignments::{KeymapState, describe};
+use crate::assignments::KeymapState;
+use crate::catalogue::Tab;
 use crate::connection::Connection;
+use crate::inspector::{Inspector, Picker};
 use crate::keyboard::{self, KeyId, KeyMarks, Keyboard};
 use crate::pending::Pending;
 use crate::theme::Appearance;
@@ -57,6 +59,15 @@ impl Section {
         }
     }
 
+    /// The keymap layer the section edits, if it edits one.
+    pub const fn layer(self) -> Option<WriteLayer> {
+        match self {
+            Self::Keys => Some(WriteLayer::Base),
+            Self::FnLayer => Some(WriteLayer::Fn),
+            _ => None,
+        }
+    }
+
     /// Whether the section replaces the keyboard stage with a full page.
     pub const fn is_full_page(self) -> bool {
         matches!(self, Self::Macros | Self::Settings)
@@ -92,6 +103,11 @@ pub struct View<'a, Message> {
     pub selected_key: Option<KeyId>,
     pub marks: &'a KeyMarks,
     pub keymap: &'a KeymapState,
+    pub picker: &'a Picker,
+    pub on_assign: fn(yunzii_device::KeyAction) -> Message,
+    pub on_reset_key: Message,
+    pub on_tab: fn(Tab) -> Message,
+    pub on_search: fn(String) -> Message,
     pub on_key_select: fn(KeyId) -> Message,
     pub on_select: fn(Section) -> Message,
     pub on_theme_toggle: Message,
@@ -404,23 +420,54 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
             .into()
     }
 
-    fn selected_key_text(&self) -> String {
-        let Some(id) = self.selected_key else {
-            return "Select a key on the keyboard.".to_owned();
-        };
-        let found = |action: Option<KeyAction>| action.map_or("unknown".to_owned(), describe);
-        match (self.keymap, keyboard::key(id)) {
-            (KeymapState::Loaded(keymap), Some(key)) => format!(
-                "Selected key: {id}\nDoes: {}\nWith Fn: {}",
-                found(keymap.base_action(key)),
-                found(keymap.fn_action(key)),
-            ),
-            (KeymapState::Reading, _) => format!("Selected key: {id}\nReading the keymap…"),
-            (KeymapState::Failed(reason), _) => {
-                format!("Selected key: {id}\nCould not read the keymap: {reason}")
+    /// The keys as marked: the sample edits plus the key edits of the section's layer.
+    fn marks(&self) -> KeyMarks {
+        let mut marks = self.marks.clone();
+        if let Some(layer) = self.section.layer() {
+            for edit in self.pending.key_edits() {
+                if edit.target.layer != layer {
+                    continue;
+                }
+                if let Some(key) = keyboard::key_at_position(edit.target.column, edit.target.row) {
+                    marks.mark_modified(key.id);
+                }
             }
-            _ => format!("Selected key: {id}"),
         }
+        marks
+    }
+
+    fn inspector(&self) -> Element<'a, Message> {
+        if let Some(layer) = self.section.layer() {
+            return Inspector {
+                key: self.selected_key.and_then(keyboard::key),
+                layer,
+                keymap: self.keymap,
+                pending: self.pending,
+                picker: self.picker,
+                on_assign: self.on_assign,
+                on_reset: self.on_reset_key.clone(),
+                on_tab: self.on_tab,
+                on_search: self.on_search,
+            }
+            .build();
+        }
+        let selected = self.selected_key.map_or_else(
+            || "Select a key on the keyboard.".to_owned(),
+            |id| format!("Selected key: {id}"),
+        );
+        column![
+            column![
+                text("Inspector").size(18),
+                text(selected),
+                text("Controls for this section go here."),
+            ]
+            .spacing(8),
+            // Stands in for real controls until each section has its own ADR (ADR-0006).
+            button("Add sample edit")
+                .style(button::secondary)
+                .on_press(self.on_sample_edit.clone()),
+        ]
+        .into()
     }
 
     fn content(&self) -> Element<'a, Message> {
@@ -437,7 +484,7 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
             container(
                 canvas(Keyboard {
                     selected: self.selected_key,
-                    marks: self.marks,
+                    marks: self.marks(),
                     on_select: self.on_key_select,
                 })
                 .width(Fill)
@@ -447,20 +494,9 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
             .width(Fill)
             .height(Fill),
             rule::vertical(1),
-            container(column![
-                column![
-                    text("Inspector").size(18),
-                    text(self.selected_key_text()),
-                    text("Controls for this section go here."),
-                ]
-                .spacing(8),
-                // Stands in for real controls until each section has its own ADR (ADR-0006).
-                button("Add sample edit")
-                    .style(button::secondary)
-                    .on_press(self.on_sample_edit.clone()),
-            ])
-            .padding(24)
-            .width(INSPECTOR_WIDTH),
+            container(self.inspector())
+                .padding(24)
+                .width(INSPECTOR_WIDTH),
         ]
         .into()
     }
