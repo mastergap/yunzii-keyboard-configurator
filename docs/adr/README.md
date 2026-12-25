@@ -16,7 +16,7 @@ Template: [template.md](template.md).
 | 0006 | [App shell and navigation](0006-app-shell-and-navigation.md) | Accepted | Implemented | [UX 0001](../ux/0001-app-shell/README.md) |
 | 0007 | [Linux device access setup](0007-linux-device-access-setup.md) | Accepted | In progress | [UX 0002](../ux/0002-linux-device-access/README.md) |
 | 0008 | [Writing configuration to the keyboard](0008-writing-to-the-keyboard.md) | Accepted | In progress | [UX 0003](../ux/0003-apply-verification-and-restore/README.md) |
-| 0009 | [Key assignment view and edit model](0009-key-assignment-view-and-edit-model.md) | Proposed | Not started | [UX 0004](../ux/0004-key-assignment/README.md) |
+| 0009 | [Key assignment view and edit model](0009-key-assignment-view-and-edit-model.md) | Accepted | In progress | [UX 0004](../ux/0004-key-assignment/README.md) |
 
 ## Legend
 

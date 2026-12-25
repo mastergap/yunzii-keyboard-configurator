@@ -39,6 +39,9 @@ pub struct Key {
     pub label: &'static str,
     pub kind: KeyKind,
     pub row: u8,
+    /// The matrix column the firmware stores this key under (ADR-0009): the keymap table entry
+    /// for the key is at `(column, row)`.
+    pub column: u8,
     pub x: f32,
     pub width: f32,
 }
@@ -46,6 +49,8 @@ pub struct Key {
 enum Cell {
     Key(KeyId, &'static str, f32),
     Gap(f32),
+    /// Matrix columns that hold no physical key.
+    Skip(u8),
     Knob,
 }
 
@@ -96,7 +101,7 @@ const ROWS: [&[Cell]; 6] = [
         k("-"),
         k("="),
         w("Backspace", 2.0),
-        k("Home"),
+        k("Ins"),
     ],
     &[
         w("Tab", 1.5),
@@ -113,7 +118,7 @@ const ROWS: [&[Cell]; 6] = [
         k("["),
         k("]"),
         w("\\", 1.5),
-        k("PgUp"),
+        k("End"),
     ],
     &[
         w("Caps", 1.75),
@@ -128,11 +133,13 @@ const ROWS: [&[Cell]; 6] = [
         k("L"),
         k(";"),
         k("'"),
+        Cell::Skip(1),
         w("Enter", 2.25),
-        k("PgDn"),
+        k("PgUp"),
     ],
     &[
         named("LShift", "Shift", 2.25),
+        Cell::Skip(1),
         k("Z"),
         k("X"),
         k("C"),
@@ -145,13 +152,16 @@ const ROWS: [&[Cell]; 6] = [
         k("/"),
         named("RShift", "Shift", 1.75),
         named("Up", "↑", 1.0),
-        k("End"),
+        k("PgDn"),
     ],
     &[
         named("LCtrl", "Ctrl", 1.25),
+        Cell::Skip(1),
         named("Win", "Win", 1.25),
         named("LAlt", "Alt", 1.25),
+        Cell::Skip(2),
         w("Space", 6.25),
+        Cell::Skip(2),
         named("RAlt", "Alt", 1.0),
         k("Fn"),
         named("RCtrl", "Ctrl", 1.0),
@@ -165,19 +175,23 @@ static LAYOUT: LazyLock<Vec<Key>> = LazyLock::new(|| {
     let mut keys = Vec::new();
     for (row, cells) in (0u8..).zip(ROWS) {
         let mut x = 0.0;
+        let mut column = 0u8;
         for cell in cells {
             match *cell {
                 Cell::Gap(width) => x += width,
+                Cell::Skip(count) => column += count,
                 Cell::Knob => {
                     keys.push(Key {
                         id: "Knob",
                         label: "Knob",
                         kind: KeyKind::Knob,
                         row,
+                        column,
                         x,
                         width: 1.0,
                     });
                     x += 1.0;
+                    column += 1;
                 }
                 Cell::Key(id, label, width) => {
                     let kind = if matches!(id, "Fn" | "Space") {
@@ -190,10 +204,12 @@ static LAYOUT: LazyLock<Vec<Key>> = LazyLock::new(|| {
                         label,
                         kind,
                         row,
+                        column,
                         x,
                         width,
                     });
                     x += width;
+                    column += 1;
                 }
             }
         }
@@ -406,7 +422,13 @@ mod tests {
 
     use iced::{Point, Size};
 
+    use yunzii_device::{FirmwareFunction, KeyAction, KeyTable};
+
     use super::{KeyKind, KeyMarks, Scale, layout};
+
+    const CAPTURE: &str = include_str!(
+        "../../../docs/research/protocol/captures/2026-12-17-read-device-configuration.txt"
+    );
 
     const EPSILON: f32 = 1e-4;
 
@@ -426,6 +448,108 @@ mod tests {
             .collect();
         assert_eq!(knobs.len(), 1);
         assert_eq!(knobs[0].row, 0);
+    }
+
+    fn decode_hex(hex: &str) -> Vec<u8> {
+        (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    /// Base layer 0 as recorded from the keyboard (first read of each page).
+    fn captured_base_table() -> KeyTable {
+        let mut pages: Vec<Option<Vec<u8>>> = vec![None; 6];
+        for line in CAPTURE.lines().filter(|l| !l.starts_with('#')) {
+            let mut fields = line.split_whitespace().skip(1);
+            let request = decode_hex(fields.next().unwrap());
+            let mut reply = decode_hex(fields.next().unwrap_or(""));
+            reply.resize(64, 0);
+            if request[0] == 0x89 && request[1] == 0 && usize::from(request[2]) < 6 {
+                pages[usize::from(request[2])].get_or_insert(reply);
+            }
+        }
+        let bytes: Vec<u8> = pages.into_iter().flat_map(Option::unwrap).collect();
+        KeyTable::from_bytes(&bytes).unwrap()
+    }
+
+    /// The HID keyboard usage each drawn key must hold in the table.
+    fn usage_of(id: &str) -> Option<u8> {
+        let usage = match id {
+            "Esc" => 0x29,
+            "Del" => 0x4C,
+            "Backspace" => 0x2A,
+            "Ins" => 0x49,
+            "Tab" => 0x2B,
+            "End" => 0x4D,
+            "Caps" => 0x39,
+            "Enter" => 0x28,
+            "PgUp" => 0x4B,
+            "PgDn" => 0x4E,
+            "Space" => 0x2C,
+            "Up" => 0x52,
+            "Down" => 0x51,
+            "Left" => 0x50,
+            "Right" => 0x4F,
+            "LCtrl" => 0xE0,
+            "LShift" => 0xE1,
+            "LAlt" => 0xE2,
+            "Win" => 0xE3,
+            "RCtrl" => 0xE4,
+            "RShift" => 0xE5,
+            "RAlt" => 0xE6,
+            "`" => 0x35,
+            "-" => 0x2D,
+            "=" => 0x2E,
+            "[" => 0x2F,
+            "]" => 0x30,
+            "\\" => 0x31,
+            ";" => 0x33,
+            "'" => 0x34,
+            "," => 0x36,
+            "." => 0x37,
+            "/" => 0x38,
+            "0" => 0x27,
+            digit @ ("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9") => {
+                0x1E + digit.as_bytes()[0] - b'1'
+            }
+            function if function.len() > 1 && function.starts_with('F') => {
+                let number: u8 = function[1..].parse().ok()?;
+                0x3A + number - 1
+            }
+            letter if letter.len() == 1 && letter.as_bytes()[0].is_ascii_uppercase() => {
+                0x04 + letter.as_bytes()[0] - b'A'
+            }
+            _ => return None,
+        };
+        Some(usage)
+    }
+
+    #[test]
+    fn every_key_sits_at_the_matrix_position_the_keyboard_stores_it_under() {
+        let table = captured_base_table();
+        for key in layout() {
+            let action = table
+                .action(usize::from(key.column), usize::from(key.row))
+                .unwrap();
+            match key.id {
+                "Fn" => assert_eq!(action, KeyAction::Function(FirmwareFunction::Fn)),
+                "Knob" => assert_ne!(action, KeyAction::Unassigned, "knob press"),
+                id => assert_eq!(
+                    action,
+                    KeyAction::Keyboard(
+                        usage_of(id).unwrap_or_else(|| panic!("no usage for {id}"))
+                    ),
+                    "{id}"
+                ),
+            }
+        }
+    }
+
+    #[test]
+    fn matrix_positions_are_unique() {
+        let positions: HashSet<_> = layout().iter().map(|key| (key.column, key.row)).collect();
+        assert_eq!(positions.len(), layout().len());
     }
 
     #[test]
