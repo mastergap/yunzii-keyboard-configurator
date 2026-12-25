@@ -312,6 +312,15 @@ mod tests {
     }
 
     #[test]
+    fn a_single_key_written_by_the_combo_screen_is_not_locked() {
+        use super::is_locked;
+        use yunzii_device::WriteLayer::Fn;
+        let read = KeyAction::decode([0, 0x46, 0, 0]);
+        assert_eq!(describe(read), "PrtSc");
+        assert!(!is_locked(key("P"), Fn, read));
+    }
+
+    #[test]
     fn every_entry_shape_has_a_readable_description() {
         assert_eq!(describe(KeyAction::Unassigned), "Nothing");
         assert_eq!(describe(KeyAction::Keyboard(0x29)), "Esc");

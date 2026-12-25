@@ -165,7 +165,9 @@ impl KeyAction {
     pub fn decode(raw: [u8; ENTRY_LEN]) -> Self {
         match raw {
             [0, 0, 0, 0] => Self::Unassigned,
-            [KIND_KEYBOARD, 0, usage, 0] => Self::Keyboard(usage),
+            // The keyboard's own shape, and the one the vendor app's combo screen writes for a
+            // single key (`write-commands.md`): both mean the same key.
+            [KIND_KEYBOARD, 0, usage, 0] | [KIND_KEYBOARD, usage, 0, 0] => Self::Keyboard(usage),
             [KIND_CONSUMER, 0, low, high] => Self::Consumer(u16::from_le_bytes([low, high])),
             [kind, a, b, c] if SPECIAL_KINDS.contains(&kind) => {
                 match FirmwareFunction::decode(kind, [a, b, c]) {
@@ -474,9 +476,30 @@ mod tests {
 
     #[test]
     fn keeps_unrecognised_entries_verbatim() {
-        for raw in [[0, 1, 0x29, 0], [0, 0, 0x29, 1], [3, 1, 0, 0], [7, 0, 0, 0]] {
+        for raw in [
+            [0, 1, 0x29, 0],
+            [0, 0, 0x29, 1],
+            [0, 0xE0, 0x06, 0],
+            [3, 1, 0, 0],
+            [7, 0, 0, 0],
+        ] {
             assert_eq!(KeyAction::decode(raw), KeyAction::Unknown(raw));
         }
+    }
+
+    #[test]
+    fn a_single_key_written_by_the_combo_screen_reads_as_that_key() {
+        // Fn + P as the vendor app's combo screen wrote it: PrtSc in the first slot.
+        assert_eq!(
+            KeyAction::decode([0, 0x46, 0, 0]),
+            KeyAction::Keyboard(0x46)
+        );
+        assert_eq!(
+            KeyAction::decode([0, 0, 0x46, 0]),
+            KeyAction::Keyboard(0x46)
+        );
+        // Writing always uses the keyboard's own shape.
+        assert_eq!(KeyAction::Keyboard(0x46).encode(), Some([0, 0, 0x46, 0]));
     }
 
     #[test]
