@@ -122,7 +122,7 @@ Option B, with these rules:
 
 - [x] Write encoders for `0x13` and `0x15` in `crates/device`, byte-exact against the captured frames, with the reset refusal (`write.rs`: `build_key_write` builds frames only; the profile is bounded to `0..3` structurally, the mapping of profiles 2 and 3 is still unconfirmed)
 - [x] Snapshot: read the affected tables, save and load them (versioned text format with strict parsing and a 16 KiB limit in `snapshot.rs`; `store.rs` saves atomically, owner-only on Unix, in the user's data directory, keeps the newest 10, refuses symlinks on load)
-- [ ] Apply a changed base-layer key: read, snapshot, write, read back, per-entry result; supervised hardware test (`apply_key` in `apply.rs` covers both layers and is tested with a mock transport; the base layer has not been written on hardware yet)
+- [x] Apply a changed base-layer key: read, snapshot, write, read back, per-entry result; supervised hardware test (`apply_changes` in `batch.rs`; hardware test run on 2026-12-25 at base-layer position (1, 4), which has no physical key: A assigned, verified, restored, whole table identical)
 - [x] Same for the Fn layer (hardware test run on 2026-12-25: Fn + Q set to Brightness Up, verified, restored, whole table identical; the first run showed that a write takes effect after a short delay, so the read-back polls)
 - [ ] `0x05` profile switch (encoder, read-back through the active-profile read)
 - [ ] `0x07` lighting with read-modify-write that keeps unknown bytes
@@ -140,3 +140,4 @@ Option B, with these rules:
 - 2026-12-25 — First hardware write (Fn + Q, then restored). The keyboard applies a write after about 140 ms, so `apply_key` polls the read-back; the first run read back too early, reported a false mismatch and did not restore the key (put back by hand afterwards)
 - 2026-12-25 — UX 0003 Decided (Option A); UX reference and plan updated. The decision itself is unchanged, so the ADR stays Accepted
 - 2026-12-25 — Apply wired into the app for key edits (ADR-0009): `apply_changes` and `restore_changes` in `crates/device`, restore point saved first, UX 0003 banner states. Not yet run on a real keyboard
+- 2026-12-25 — First base-layer write on hardware, with the maintainer's go-ahead: position (1, 4) (no physical key) set to A, verified, restored, table identical. Opt-in test `changes_and_restores_an_unused_base_layer_position_on_the_keyboard`
