@@ -124,7 +124,7 @@ Option B, with these rules:
 - [x] Snapshot: read the affected tables, save and load them (versioned text format with strict parsing and a 16 KiB limit in `snapshot.rs`; `store.rs` saves atomically, owner-only on Unix, in the user's data directory, keeps the newest 10, refuses symlinks on load)
 - [x] Apply a changed base-layer key: read, snapshot, write, read back, per-entry result; supervised hardware test (`apply_changes` in `batch.rs`; hardware test run on 2026-12-25 at base-layer position (1, 4), which has no physical key: A assigned, verified, restored, whole table identical)
 - [x] Same for the Fn layer (hardware test run on 2026-12-25: Fn + Q set to Brightness Up, verified, restored, whole table identical; the first run showed that a write takes effect after a short delay, so the read-back polls)
-- [ ] `0x05` profile switch (encoder, read-back through the active-profile read). Encoder done (`build_profile_switch`, byte-exact against the three captured frames); the read of the active profile is not identified yet, so nothing sends it and the item stays open
+- [ ] `0x05` profile switch (encoder, read-back through the active-profile read). Encoder done (`build_profile_switch`, byte-exact against the three captured frames); the active profile reads back in byte 1 of the `0x85` reply (captured 2026-12-25), so what is left is the checked send and its read-back
 - [ ] `0x07` lighting with read-modify-write that keeps unknown bytes
 - [x] UX proposal and decision for the verification-failed and restore states (UX 0003, Option A)
 - [x] Wire Apply into the app: the banner states of UX 0003 (writing, verified, did not take, connection lost, keyboard changed, restored), with Restore (key edits only, through ADR-0009; not yet run on a real keyboard)
@@ -142,3 +142,4 @@ Option B, with these rules:
 - 2026-12-25 — Apply wired into the app for key edits (ADR-0009): `apply_changes` and `restore_changes` in `crates/device`, restore point saved first, UX 0003 banner states. Not yet run on a real keyboard
 - 2026-12-25 — First base-layer write on hardware, with the maintainer's go-ahead: position (1, 4) (no physical key) set to A, verified, restored, table identical. Opt-in test `changes_and_restores_an_unused_base_layer_position_on_the_keyboard`
 - 2026-12-25 — `build_profile_switch` builds the `0x05` frame (frame only, not sent anywhere). Reading the active profile back still needs a capture
+- 2026-12-25 — The active profile is byte 1 of the `0x85` reply (switched Profile 1 to 2 and back on hardware with the maintainer's consent; capture added). Profile 3 not read back yet

@@ -36,7 +36,7 @@ The checksum rule held for all 47 captured requests (verified when the capture f
 
 | Code | Request | Response summary | Likely meaning (unconfirmed) |
 | ---- | ------- | ---------------- | ---------------------------- |
-| `0x85` | no params | exact echo | handshake or "enter configuration" |
+| `0x85` | no params | echo, except **byte 1 = the active profile** (`00` Profile 1, `01` Profile 2; seen with the `0x05` switch, see [captures/2026-12-25-active-profile-read.txt](captures/2026-12-25-active-profile-read.txt)) | handshake or "enter configuration"; also reports the active profile |
 | `0x89` | layer `0..2` × page `0..7` (24 requests) | 64-byte pages; pages 6 and 7 are all zero | keymap read: pages 0 to 5 carry data |
 | `0x90` | page `0..7`, read twice (16 requests) | pages 0 to 5 carry data, 6 and 7 are zero | a second table (Fn layer or macro data) |
 | `0x87` | no params | `87 0b 04 04 11 b0 56 03` | **lighting state** (effect, speed, brightness, colour): see [write-commands.md](write-commands.md) |

@@ -25,6 +25,8 @@ reply in the app.
 with `0x89` and the profile index in write frames line up (see below), so base table `N` is
 Profile `N + 1`.
 
+The active profile reads back in byte 1 of the reply to `0x85` (checked 2026-12-25 for Profiles 1 and 2: `85 00 …` and `85 01 …`, 500 ms after the switch; `0x87`, `0x88`, `0x91`, `0x92`, `0x97` and `0x86` did not change). Profile 3 has not been read back.
+
 ## `0x07`: lighting state (read with `0x87`)
 
 The app's `0x87` read returns the current state and `0x07` writes it, with the same 7 data bytes:
