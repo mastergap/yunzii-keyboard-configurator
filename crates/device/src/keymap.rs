@@ -27,6 +27,8 @@ const ENTRIES: usize = COLUMNS * ROWS;
 const PAGE_COUNT: u8 = 6;
 const PAGES: usize = PAGE_COUNT as usize;
 const _: () = assert!(PAGES * FEATURE_REPORT_LEN == ENTRIES * ENTRY_LEN);
+/// Size of a whole table in bytes: all of its entries, in matrix order.
+pub const TABLE_BYTES: usize = ENTRIES * ENTRY_LEN;
 
 const KIND_KEYBOARD: u8 = 0x00;
 const KIND_CONSUMER: u8 = 0x03;
@@ -248,6 +250,30 @@ pub struct KeyTable {
 }
 
 impl KeyTable {
+    /// The whole table as bytes: every entry in storage order (column by column).
+    #[must_use]
+    pub fn to_bytes(&self) -> [u8; TABLE_BYTES] {
+        let mut bytes = [0u8; TABLE_BYTES];
+        let (chunks, _) = bytes.as_chunks_mut::<ENTRY_LEN>();
+        for (chunk, entry) in chunks.iter_mut().zip(&self.entries) {
+            *chunk = *entry;
+        }
+        bytes
+    }
+
+    /// Builds a table from [`Self::to_bytes`] output; `None` unless there are exactly
+    /// [`TABLE_BYTES`] bytes.
+    #[must_use]
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() != TABLE_BYTES {
+            return None;
+        }
+        let mut entries = [[0u8; ENTRY_LEN]; ENTRIES];
+        let (chunks, _) = bytes.as_chunks::<ENTRY_LEN>();
+        entries.copy_from_slice(chunks);
+        Some(Self { entries })
+    }
+
     /// Builds a table from its pages, in page order.
     ///
     /// # Errors
