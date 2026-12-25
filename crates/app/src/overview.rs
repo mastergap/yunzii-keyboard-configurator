@@ -3,9 +3,11 @@
 
 use yunzii_device::{FirmwareFunction, KeyAction, WriteLayer};
 
-use crate::assignments::is_locked;
+use crate::assignments::{Keymap, is_locked};
 use crate::catalogue::name_of;
-use crate::keyboard::Key;
+use crate::inspector::target;
+use crate::keyboard::{self, Key, KeyKind};
+use crate::pending::Pending;
 
 /// What kind of entry a key holds on a layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +25,55 @@ pub enum Kind {
 pub struct Overview {
     pub kind: Kind,
     pub caption: Option<&'static str>,
+}
+
+impl Kind {
+    /// How the inspector names the kind.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Yours => "Yours: you can change it",
+            Self::BuiltIn => "Built-in: the app does not change it",
+            Self::Unassigned => "Not assigned",
+        }
+    }
+}
+
+/// The overview of every key of the Fn layer, from the keymap and the unsaved edits (an edit
+/// shows the function the key will have). The Fn key itself and the knob are not classified.
+pub fn fn_layer(keymap: &Keymap, pending: &Pending) -> Vec<(&'static Key, Overview)> {
+    keyboard::layout()
+        .iter()
+        .filter(|key| key.id != "Fn" && key.kind != KeyKind::Knob)
+        .filter_map(|key| {
+            let read = keymap.fn_action(key)?;
+            let edit = pending.key_edit(target(key, WriteLayer::Fn, keymap.profile()));
+            let action = edit.map_or(read, |edit| edit.action);
+            Some((key, overview(key, WriteLayer::Fn, action)))
+        })
+        .collect()
+}
+
+/// How many keys of the Fn layer are of each kind.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Counts {
+    pub yours: usize,
+    pub built_in: usize,
+    pub unassigned: usize,
+}
+
+impl Counts {
+    /// The kinds of `keys`, counted.
+    pub fn of(keys: &[(&'static Key, Overview)]) -> Self {
+        let mut counts = Self::default();
+        for (_, shown) in keys {
+            match shown.kind {
+                Kind::Yours => counts.yours += 1,
+                Kind::BuiltIn => counts.built_in += 1,
+                Kind::Unassigned => counts.unassigned += 1,
+            }
+        }
+        counts
+    }
 }
 
 /// The overview of `key` on `layer` when it does `action`.
@@ -107,9 +158,10 @@ fn shorten(name: &'static str) -> &'static str {
 mod tests {
     use yunzii_device::{FirmwareFunction, KeyAction, WriteLayer};
 
-    use super::{Kind, caption, overview};
+    use super::{Counts, Kind, caption, fn_layer, overview};
     use crate::catalogue::{Group, matching};
     use crate::keyboard::key;
+    use crate::pending::Pending;
     use crate::testdata::captured_keymap;
 
     /// The longest caption, in characters, that fits under a key at the smallest size.
@@ -208,5 +260,42 @@ mod tests {
             }
         }
         assert!(assigned > 20, "{assigned}");
+    }
+
+    #[test]
+    fn the_counts_add_up_to_every_classified_key_and_follow_unsaved_edits() {
+        let keymap = captured_keymap();
+        let keys = fn_layer(&keymap, &Pending::default());
+        assert!(
+            keys.iter()
+                .all(|(key, _)| key.id != "Fn" && key.id != "Knob")
+        );
+        let counts = Counts::of(&keys);
+        assert_eq!(
+            counts.yours + counts.built_in + counts.unassigned,
+            keys.len()
+        );
+        assert!(counts.yours > 10 && counts.built_in > 10 && counts.unassigned > 10);
+
+        let q = key("Q").unwrap();
+        let mut pending = Pending::default();
+        pending.set_key(
+            crate::inspector::target(q, WriteLayer::Fn, keymap.profile()),
+            KeyAction::Keyboard(0x46),
+            KeyAction::Unassigned,
+        );
+        let after = Counts::of(&fn_layer(&keymap, &pending));
+        assert_eq!(after.yours, counts.yours + 1);
+        assert_eq!(after.unassigned, counts.unassigned - 1);
+    }
+
+    #[test]
+    fn each_kind_has_its_own_label() {
+        assert_eq!(Kind::Yours.label(), "Yours: you can change it");
+        assert_eq!(
+            Kind::BuiltIn.label(),
+            "Built-in: the app does not change it"
+        );
+        assert_eq!(Kind::Unassigned.label(), "Not assigned");
     }
 }

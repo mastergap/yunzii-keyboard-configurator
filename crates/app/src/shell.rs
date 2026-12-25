@@ -13,8 +13,8 @@ use crate::apply_banner;
 use crate::assignments::{Keymap, KeymapState};
 use crate::catalogue::Tab;
 use crate::connection::Connection;
-use crate::inspector::{self, Inspector, Picker};
-use crate::keyboard::{self, KeyId, KeyKind, KeyMarks, Keyboard};
+use crate::inspector::{Inspector, Picker};
+use crate::keyboard::{self, KeyId, KeyMarks, Keyboard};
 use crate::overview;
 use crate::pending::Pending;
 use crate::switching::{self, Switch};
@@ -577,19 +577,10 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
     }
 }
 
-/// Marks every key of the Fn layer with its kind and caption (ADR-0011). An unsaved edit shows
-/// the function it will have. The Fn key itself and the knob are not classified.
+/// Marks every key of the Fn layer with its kind and caption (ADR-0011).
 fn fn_overview(keymap: &Keymap, pending: &Pending, marks: &mut KeyMarks) {
-    for key in keyboard::layout() {
-        if key.id == "Fn" || key.kind == KeyKind::Knob {
-            continue;
-        }
-        let Some(read) = keymap.fn_action(key) else {
-            continue;
-        };
-        let target = inspector::target(key, WriteLayer::Fn, keymap.profile());
-        let action = pending.key_edit(target).map_or(read, |edit| edit.action);
-        marks.set_overview(key.id, overview::overview(key, WriteLayer::Fn, action));
+    for (key, shown) in overview::fn_layer(keymap, pending) {
+        marks.set_overview(key.id, shown);
     }
 }
 
