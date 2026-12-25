@@ -144,3 +144,4 @@ Option B, with these rules:
 - 2026-12-25 — `build_profile_switch` builds the `0x05` frame (frame only, not sent anywhere). Reading the active profile back still needs a capture
 - 2026-12-25 — The active profile is byte 1 of the `0x85` reply (switched Profile 1 to 2 and back on hardware with the maintainer's consent; capture added). Profile 3 not read back yet
 - 2026-12-25 — `switch_profile` and `read_active_profile` in `crates/device`: read, send only when needed, poll the `0x85` reply to verify. Device layer only; no UI yet
+- 2026-12-25 — `switch_profile` run on hardware over all three profiles (maintainer's consent): each switch verified by the `0x85` read-back, profile restored. Profile 3 reads back as byte 1 = `02`
