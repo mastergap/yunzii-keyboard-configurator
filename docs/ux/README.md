@@ -31,4 +31,5 @@ Statuses: `Open` (options under review), `Decided` (option chosen, ADR linked), 
 | 0002 | [Linux device access](0002-linux-device-access/README.md) | Decided | [option-c.html](0002-linux-device-access/option-c.html): banner under the top bar | [0007](../adr/0007-linux-device-access-setup.md) |
 | 0003 | [Apply verification and restore](0003-apply-verification-and-restore/README.md) | Decided | [option-a.html](0003-apply-verification-and-restore/option-a.html): the unsaved-changes banner reports and offers Restore | [0008](../adr/0008-writing-to-the-keyboard.md) |
 | 0004 | [Key assignment](0004-key-assignment/README.md) | Decided | [option-a.html](0004-key-assignment/option-a.html): inspector tabs with a searchable picker | [0009](../adr/0009-key-assignment-view-and-edit-model.md) |
+| 0005 | [Profile switching](0005-profile-switching/README.md) | Open | | |
 | —  | (next candidates: lighting view, macro editor) | | | |
