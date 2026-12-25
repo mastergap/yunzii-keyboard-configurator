@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>0004 · Option C: a popover on the key</title><style>
+:root{color-scheme:light dark;--acc-l:#983806;--acc-d:#ffb454}
+html[data-theme=light]{--bg:#f4f5f9;--surface:#fff;--surface2:#eceef5;--line:#d3d7e4;--text:#1a1d29;--muted:#555c73;--accent:var(--acc-l);--on-accent:#fff;--cap:#fff;--cap-line:#b9bfd1;--cap-text:#1a1d29;--shadow:0 1px 2px rgba(20,25,50,.12),0 10px 28px rgba(20,25,50,.14);--ok:#17794a;--warn:#8a5a00;--bad:#b3261e;--scrim:rgba(20,25,50,.45)}
+html[data-theme=dark]{--bg:#12141b;--surface:#1b1e29;--surface2:#242838;--line:#343a50;--text:#e9ebf4;--muted:#a6adc4;--accent:var(--acc-d);--on-accent:#10131c;--cap:#2a2f42;--cap-line:#444b68;--cap-text:#eceef7;--shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.5);--ok:#5fd397;--warn:#f0b955;--bad:#ff8a80;--scrim:rgba(0,0,0,.6)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1,h2,h3{margin:0;font-weight:650}
+h2{font-size:19px}
+button,select{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.btn{background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:7px 14px}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--on-accent);border-color:transparent;font-weight:600}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:99px;background:var(--surface2);border:1px solid var(--line);font-size:13px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+.chip.ok .dot{background:var(--ok)}.chip.warn .dot{background:var(--warn)}
+.muted{color:var(--muted)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.mock{position:sticky;top:0;z-index:20;display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:8px 16px;background:var(--surface2);border-bottom:1px dashed var(--line);font-size:13px}
+.mock select{background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:4px 8px}
+.mock .spacer{margin-left:auto}
+.app{display:grid;grid-template-columns:200px 1fr;height:calc(100vh - 45px);min-height:560px}
+.side{background:var(--surface);border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:6px}
+.brand{font-weight:700;padding:4px 10px 14px}.brand small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.nav{display:flex;gap:10px;align-items:center;border:0;background:transparent;border-radius:9px;padding:9px 10px;text-align:left;width:100%}
+.nav[aria-current=page]{background:var(--accent);color:var(--on-accent);font-weight:600}
+.nav[aria-disabled=true]{opacity:.5;cursor:not-allowed}
+.main{display:flex;flex-direction:column;min-width:0;position:relative}
+.top{display:flex;align-items:center;gap:12px;padding:12px 24px;border-bottom:1px solid var(--line);background:var(--surface)}
+.top h1{font-size:18px;margin-right:auto}
+.stage{position:relative;flex:1;padding:26px 24px;overflow:auto}
+.kbd{--u:44px;display:flex;flex-direction:column;align-items:flex-start;margin:0 auto;width:calc(var(--u)*16);transition:opacity .15s}
+.krow{display:flex}
+.key{height:calc(var(--u) - 4px);margin:2px;border-radius:7px;background:var(--cap);border:1px solid var(--cap-line);color:var(--cap-text);font-size:calc(var(--u)*.26);display:flex;align-items:center;justify-content:center;flex:none}
+.key.gap{visibility:hidden;border:0}.key.knob{border-radius:50%}
+.kbd.blocked{opacity:.38;filter:grayscale(.6);pointer-events:none}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+pre{margin:0;padding:10px 12px;background:var(--surface2);border:1px solid var(--line);border-radius:8px;overflow:auto;white-space:pre}
+.note{border-left:4px solid var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--surface));padding:8px 12px;border-radius:0 8px 8px 0}
+.note.bad{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,var(--surface))}
+.note.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,var(--surface))}
+.spin{width:18px;height:18px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);display:inline-block;vertical-align:-4px}
+@media (prefers-reduced-motion:no-preference){.spin{animation:sp 0.9s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}}
+details>summary{cursor:pointer;color:var(--accent);font-weight:600;padding:2px 0}
+details>summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:4px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.toast{position:fixed;right:20px;bottom:20px;background:var(--surface);border:1px solid var(--ok);padding:9px 14px;border-radius:10px;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .2s;z-index:50}
+.toast.on{opacity:1}
+
+.banner{background:color-mix(in srgb,var(--warn) 14%,var(--surface));border-bottom:1px solid var(--warn)}
+.banner .line{display:flex;gap:12px;align-items:center;padding:9px 24px;flex-wrap:wrap}.banner .line .msg{margin-right:auto}
+.banner[hidden]{display:none}
+.app.k{grid-template-columns:200px 1fr 340px}
+.key{cursor:pointer}.key.gap{cursor:default}.key:hover{border-color:var(--accent)}
+.key[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:-1px}
+.key.mod::after{content:"";position:absolute;top:2px;right:2px;width:7px;height:7px;border-radius:50%;background:var(--accent)}.key{position:relative}
+.key.sys{background:var(--surface2);border-style:dashed;color:var(--muted)}
+.insp{background:var(--surface);border-left:1px solid var(--line);padding:16px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.insp h3{font-size:15px}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface2)}
+.card .was{color:var(--muted);font-size:13px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.tab{border:0;background:transparent;padding:8px 12px;border-bottom:3px solid transparent;border-radius:6px 6px 0 0}
+.tab[aria-selected=true]{border-color:var(--accent);font-weight:600}
+.tab[disabled]{opacity:.5;cursor:not-allowed}
+.grid{display:flex;flex-wrap:wrap;gap:6px}
+.pick{min-width:38px;padding:6px 9px;border-radius:7px;border:1px solid var(--line);background:var(--surface2);text-align:center}
+.pick:hover{border-color:var(--accent)}.pick[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:transparent;font-weight:600}
+.pick[disabled]{opacity:.45;cursor:not-allowed}
+input[type=search],.cap{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit}
+.cap{display:flex;align-items:center;justify-content:center;min-height:64px;border:2px dashed var(--line);text-align:center}
+.cap:focus{border-color:var(--accent);outline:3px solid color-mix(in srgb,var(--accent) 40%,transparent)}
+.pop{position:absolute;z-index:15;width:330px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:12px;display:flex;flex-direction:column;gap:10px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;border:0;background:transparent;padding:6px 8px}.seg button[aria-pressed=true]{background:var(--accent);color:var(--on-accent);font-weight:600}
+.soon{font-size:12px;color:var(--muted)}
+.seg button[disabled]{opacity:.5;cursor:not-allowed}
+</style></head><body>
+<div class="mock"><strong>Mock-up</strong><span class="muted">Click a key, then choose what it should do. Switch between Keys and Fn layer in the sidebar. Mock data only: nothing talks to a keyboard.</span>
+<button class="btn spacer" id="theme" type="button" aria-label="Toggle light or dark theme">Dark theme</button></div>
+<div class="app k"><aside class="side"><div class="brand">B75 Configurator<small>Unofficial · offline</small></div>
+<nav aria-label="Sections"><button class="nav" data-s="Keys" aria-current="true" type="button">Keys</button><button class="nav" data-s="Fn layer" aria-current="false" type="button">Fn layer</button><button class="nav" type="button" aria-disabled="true">Lighting</button><button class="nav" type="button" aria-disabled="true">Per-key RGB</button><button class="nav" type="button" aria-disabled="true">Macros</button><button class="nav" type="button" aria-disabled="true">Settings</button></nav></aside>
+<div class="main"><header class="top"><h1 id="title">Keys</h1><span class="muted">Profile 1</span><span class="chip ok"><i class="dot"></i>Yunzii B75 Pro · USB</span></header>
+<div class="banner" id="banner" hidden role="region" aria-label="Unsaved changes"></div>
+<div class="stage" id="stage" style="position:relative"><div class="kbd" id="kbd"></div></div></div>
+<aside class="insp" id="insp" aria-label="Key settings"></aside></div><div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+const ROWS=[["Esc","F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12","Del","","Knob"],["`","1","2","3","4","5","6","7","8","9","0","-","=","Backspace:2","Ins"],["Tab:1.5","Q","W","E","R","T","Y","U","I","O","P","[","]","\\:1.5","End"],["Caps:1.75","A","S","D","F","G","H","J","K","L",";","'","Enter:2.25","PgUp"],["Shift:2.25","Z","X","C","V","B","N","M",",",".","/","Shift:1.75","↑","PgDn"],["Ctrl:1.25","Win:1.25","Alt:1.25","Space:6.25","Alt","Fn","Ctrl","←","↓","→"]];
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;");
+const root=document.documentElement;root.dataset.theme=matchMedia("(prefers-color-scheme:light)").matches?"light":"dark";
+const themeLabel=()=>{$("#theme").textContent=root.dataset.theme==="dark"?"Light theme":"Dark theme"};
+$("#theme").addEventListener("click",()=>{root.dataset.theme=root.dataset.theme==="dark"?"light":"dark";themeLabel()});themeLabel();
+function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),1800)}
+// What each key does today (mock). Fn layer: most keys are empty; a few carry firmware functions that cannot be changed yet.
+const KEYS_NOW={"Caps":"Caps Lock","Esc":"Esc","Q":"Q","F5":"F5"};
+const FN_NOW={"Esc":["Reset","sys"],"1":["Bluetooth 1","sys"],"2":["Bluetooth 2","sys"],"3":["Bluetooth 3","sys"],"4":["2.4G","sys"],"F5":["Media: Play/Pause","fn"],"Ins":["Lighting: effect loop","sys"]};
+const GROUPS=[["Letters","ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")],["Numbers","1234567890".split("")],["Symbols",["- _","= +","[ {","] }","; :","' \"",", <",". >","/ ?","\\ |","` ~"]],["Editing & navigation",["Esc","Tab","Enter","Space","Backspace","Del","Ins","Home","End","PgUp","PgDn","↑","↓","←","→","PrtSc","ScrLk","Pause"]],["Modifiers",["Left Ctrl","Left Shift","Left Alt","Left Win","Right Ctrl","Right Shift","Right Alt","Menu"]],["F keys",Array.from({length:12},(_,i)=>"F"+(i+1))]];
+const MEDIA=["Previous","Next","Stop","Play/Pause","Mute","Volume up","Volume down","Media player","Calculator","Mail","Browser home","Search","My Computer","Refresh","Zoom in","Zoom out","Brightness up","Brightness down"];
+let section="Keys",sel=null,tab="keys",pending={};  // pending[section+":"+id] = label
+const idOf=(r,c)=>r+"-"+c;
+function labelOf(l){return l.split(":")[0]}
+function buildKbd(){const el=$("#kbd");el.innerHTML="";ROWS.forEach((r,ri)=>{const row=document.createElement("div");row.className="krow";r.forEach((c,ci)=>{const [l,w]=c.split(/:(?=[\d.]+$)/);const k=document.createElement(l===""?"div":"button");k.type="button";k.className="key"+(l===""?" gap":"")+(l==="Knob"?" knob":"");k.style.width="calc(var(--u)*"+(w||1)+" - 4px)";k.textContent=l;if(l!==""){k.dataset.id=idOf(ri,ci);k.dataset.l=l;k.setAttribute("aria-label",l+(l==="Knob"?" (knob press)":""));k.setAttribute("aria-pressed","false");k.addEventListener("click",()=>select(k.dataset.id,l))}row.appendChild(k)});el.appendChild(row)})}
+function now(l){if(section==="Keys")return KEYS_NOW[l]||l;const f=FN_NOW[l];return f?f[0]:"Nothing (unassigned)"}
+function locked(l){return section==="Fn layer"&&FN_NOW[l]&&FN_NOW[l][1]==="sys"}
+function pendKey(id){return section+":"+id}
+function paint(){$$(".key[data-id]").forEach(k=>{k.setAttribute("aria-pressed",String(k.dataset.id===sel));const p=pending[pendKey(k.dataset.id)];k.classList.toggle("mod",!!p);k.classList.toggle("sys",locked(k.dataset.l))});const n=Object.keys(pending).length;const b=$("#banner");b.hidden=n===0;b.innerHTML=n?`<div class="line"><span class="msg" role="status"><strong>${n} unsaved change${n>1?"s":""}.</strong> Nothing is written to the keyboard until you apply.</span><button class="btn primary" type="button" id="apply">Apply all</button><button class="btn" type="button" id="discard">Discard</button></div>`:"";if(n){$("#apply").onclick=()=>{toast("Mock-up: the write is designed in UX 0003");};$("#discard").onclick=()=>{pending={};render()}}}
+function select(id,l){sel=id;selLabel=l;render()}
+let selLabel=null;
+function assign(label){pending[pendKey(sel)]=label;render()}
+function resetKey(){delete pending[pendKey(sel)];render()}
+$$(".nav[data-s]").forEach(n=>n.addEventListener("click",()=>{section=n.dataset.s;$$(".nav[data-s]").forEach(x=>x.setAttribute("aria-current",String(x===n)));$("#title").textContent=section;sel=null;render()}));
+
+
+function head(){const l=selLabel;const p=pending[pendKey(sel)];return `<h3>${esc(l)} <span class="muted" style="font-weight:400">· ${section}</span></h3><div class="card"><div><strong>${p?esc(p):esc(now(l))}</strong>${p?" <span class='tag' style='font-size:12px;border:1px solid var(--accent);border-radius:99px;padding:0 8px'>unsaved</span>":""}</div><div class="was">${p?"Was: "+esc(now(l)):"Currently on the keyboard"}</div></div>`}
+function lockedNote(){return `<p class="note">This is a built-in keyboard function (${esc(now(selLabel))}). Changing built-in functions is not available yet.</p>`}
+function emptyInsp(){return `<h3>${section}</h3><p class="muted">Select a key on the keyboard to change what it does.</p><p class="muted">Changes stay unsaved until you press <strong>Apply all</strong>. A restore point is saved before anything is written.</p>`}
+
+let mode="Key";
+function render(){paint();const i=$("#insp");const ch=Object.entries(pending).filter(([k])=>k.startsWith(section+":"));
+ i.innerHTML=`<h3>${section}</h3>${ch.length?`<ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px">${ch.map(([k,v])=>{const id=k.slice(section.length+1);const el=$(`.key[data-id="${id}"]`);return `<li class="card"><strong>${esc(el?el.dataset.l:id)}</strong> → ${esc(v)}<div class="was">Was: ${esc(now(el?el.dataset.l:id))}</div></li>`}).join("")}</ul>`:`<p class="muted">No changes in this section yet. Click a key to change it.</p>`}<p class="muted">Changes stay unsaved until you press <strong>Apply all</strong>. A restore point is saved before anything is written.</p>`;
+ $("#pop")?.remove();if(!sel)return;
+ const k=$(`.key[data-id="${sel}"]`),st=$("#stage"),kr=k.getBoundingClientRect(),sr=st.getBoundingClientRect();
+ const pop=document.createElement("div");pop.className="pop";pop.id="pop";pop.setAttribute("role","dialog");pop.setAttribute("aria-label","Change "+selLabel);
+ const left=Math.max(8,Math.min(kr.left-sr.left+st.scrollLeft-130,sr.width-346)),top=kr.bottom-sr.top+st.scrollTop+8;pop.style.left=left+"px";pop.style.top=top+"px";
+ if(locked(selLabel)){pop.innerHTML=`<strong>${esc(selLabel)}</strong>${lockedNote()}<div class="row" style="justify-content:flex-end"><button class="btn" type="button" id="close">Close</button></div>`}
+ else{const cur=pending[pendKey(sel)];const q=(render.q||"").toLowerCase();const src=mode==="Key"?GROUPS.flatMap(g=>g[1]):MEDIA;const f=src.filter(x=>x.toLowerCase().includes(q)).slice(0,60);
+  pop.innerHTML=`<div class="row" style="justify-content:space-between"><strong>${esc(selLabel)} <span class="muted" style="font-weight:400">now: ${esc(cur||now(selLabel))}</span></strong><button class="btn" type="button" id="close" aria-label="Close">✕</button></div><div class="seg" role="group" aria-label="Kind"><button type="button" data-m="Key" aria-pressed="${mode==="Key"}">Key</button><button type="button" data-m="Function" aria-pressed="${mode==="Function"}">Function</button><button type="button" disabled title="Needs a capture">Combo <span class="soon">soon</span></button></div><input type="search" id="q" placeholder="Type to search" aria-label="Search" value="${esc(render.q||"")}"><div class="grid" style="max-height:170px;overflow:auto">${f.map(x=>`<button class="pick" type="button" data-v="${esc(x)}" aria-pressed="${cur===x}">${esc(x)}</button>`).join("")||"<span class='muted'>No match.</span>"}</div><div class="row"><button class="btn" type="button" id="reset" ${cur?"":"disabled"}>Reset key</button><button class="btn" type="button" disabled>Disable <span class="soon">soon</span></button></div>`}
+ st.appendChild(pop);
+ $("#close").onclick=()=>{sel=null;render()};$$(".pop .pick").forEach(p=>p.onclick=()=>assign(p.dataset.v));$$(".pop [data-m]").forEach(b=>b.onclick=()=>{mode=b.dataset.m;render()});
+ const q2=$("#q");if(q2){q2.oninput=()=>{render.q=q2.value;const pos=q2.selectionStart;render();const n=$("#q");n.focus();n.setSelectionRange(pos,pos)};$("#reset").onclick=resetKey;q2.focus()}}
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&sel){sel=null;render()}});
+
+buildKbd();render();
+</script></body></html>
