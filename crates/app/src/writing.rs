@@ -348,10 +348,9 @@ mod tests {
         let dir = folder("ok");
         let store = SnapshotStore::new(dir.clone());
         let base = captured_base_table();
-        let replies: Vec<_> = [&base, &base, &with_a()]
-            .into_iter()
-            .flat_map(pages)
-            .collect();
+        let mut replies = pages(&base);
+        replies.push(Ok(crate::testdata::state_reply(0x85, 0)));
+        replies.extend([&base, &with_a()].into_iter().flat_map(pages));
         let mut transport = MockTransport::with_replies(replies);
         let outcome = write_edits(&mut transport, &[edit()], &captured_keymap(), &store, 7);
         let WriteOutcome::Done {

@@ -12,6 +12,7 @@ use std::time::Duration;
 use crate::keymap::{
     COLUMNS, ENTRY_LEN, KeyAction, KeyTable, KeymapError, ROWS, TableId, read_table,
 };
+use crate::profile::{ProfileError, read_active_profile};
 use crate::snapshot::Snapshot;
 use crate::transport::{Transport, TransportError};
 use crate::write::{WriteError, WriteLayer, build_key_write};
@@ -76,6 +77,16 @@ pub enum ApplyError {
     Build(WriteError),
     /// The Fn layer can only be verified for profile `0`.
     UnverifiableProfile(u8),
+    /// The target is not the profile the keyboard is using. A write always goes to the active
+    /// profile's table, whatever profile the frame names (nothing was sent).
+    NotActiveProfile {
+        /// The profile the change is for.
+        wanted: u8,
+        /// The profile the keyboard is using.
+        active: u8,
+    },
+    /// The active profile could not be read (nothing was sent).
+    ActiveProfile(ProfileError),
     /// The snapshot does not contain the table that is being changed.
     NotInSnapshot,
     /// Reading the table before the write failed (nothing was sent).
@@ -96,6 +107,15 @@ impl fmt::Display for ApplyError {
                 f,
                 "the Fn layer can only be changed for profile 0, not {profile}"
             ),
+            Self::NotActiveProfile { wanted, active } => write!(
+                f,
+                "the keyboard is using profile {}, not profile {}: a change always goes to the profile in use",
+                u16::from(*active) + 1,
+                u16::from(*wanted) + 1
+            ),
+            Self::ActiveProfile(error) => {
+                write!(f, "reading the active profile failed: {error}")
+            }
             Self::NotInSnapshot => f.write_str("the snapshot does not contain this table"),
             Self::Read(error) => write!(f, "reading the keyboard failed: {error}"),
             Self::Stale => f.write_str("the keyboard changed since the snapshot was taken"),
@@ -119,7 +139,25 @@ pub fn apply_key<T: Transport + ?Sized>(
     action: KeyAction,
     snapshot: &Snapshot,
 ) -> Result<KeyWriteOutcome, ApplyError> {
+    check_active(&read_active_profile(transport), target)?;
     apply_key_with(transport, target, action, snapshot, READ_BACK)
+}
+
+/// Whether `target` is on the profile the keyboard is using (`active` is what reading it gave).
+/// A write goes to the active profile's table whatever its frame says (capture
+/// `2026-12-25-write-profile-byte`), so any other target would change the wrong profile.
+pub(crate) fn check_active(
+    active: &Result<u8, ProfileError>,
+    target: KeyTarget,
+) -> Result<(), ApplyError> {
+    match active {
+        Ok(active) if *active == target.profile => Ok(()),
+        Ok(active) => Err(ApplyError::NotActiveProfile {
+            wanted: target.profile,
+            active: *active,
+        }),
+        Err(error) => Err(ApplyError::ActiveProfile(error.clone())),
+    }
 }
 
 pub(crate) fn apply_key_with<T: Transport + ?Sized>(
@@ -495,5 +533,36 @@ mod tests {
         bracket(&mut transport, 0x85);
         assert_eq!(read_table(&mut transport, TableId::Fn).unwrap(), original);
         bracket(&mut transport, 0x86);
+    }
+
+    #[test]
+    fn apply_key_refuses_a_profile_that_is_not_in_use_before_reading_any_table() {
+        let mut transport = MockTransport::with_replies([Ok(Report::from_slice(&{
+            let mut bytes = [0u8; 64];
+            bytes[0] = 0x85;
+            bytes[1] = 1;
+            bytes
+        })
+        .unwrap())]);
+        let target = KeyTarget {
+            layer: WriteLayer::Base,
+            profile: 0,
+            column: 1,
+            row: 2,
+        };
+        let result = super::apply_key(
+            &mut transport,
+            target,
+            KeyAction::Keyboard(0x04),
+            &snapshot_of(plain()),
+        );
+        assert_eq!(
+            result,
+            Err(ApplyError::NotActiveProfile {
+                wanted: 0,
+                active: 1
+            })
+        );
+        assert_eq!(transport.sent().len(), 1);
     }
 }
