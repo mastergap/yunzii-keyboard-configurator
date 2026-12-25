@@ -7,6 +7,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::LazyLock;
 
 use crate::connection::Connection;
 
@@ -16,8 +17,29 @@ pub const RULE_TEXT: &str = include_str!("../../../packaging/linux/70-yunzii-b75
 /// Where the helper writes the rule.
 pub const RULE_DESTINATION: &str = "/etc/udev/rules.d/70-yunzii-b75-pro.rules";
 
-/// Whether this platform can set up access itself (only Linux needs a udev rule).
-pub const CAN_SET_UP: bool = cfg!(target_os = "linux");
+/// Whether this platform needs a udev rule at all (only Linux does).
+pub const NEEDS_RULE: bool = cfg!(target_os = "linux");
+
+/// The file Flatpak puts at the root of every sandbox.
+const FLATPAK_MARKER: &str = "/.flatpak-info";
+
+static SANDBOXED: LazyLock<bool> = LazyLock::new(|| sandboxed_by(Path::new(FLATPAK_MARKER)));
+
+/// Whether `marker` exists, which is how a Flatpak sandbox announces itself.
+fn sandboxed_by(marker: &Path) -> bool {
+    marker.exists()
+}
+
+/// Whether the app runs inside a Flatpak sandbox, where it cannot write to the host's udev rules.
+pub fn in_flatpak() -> bool {
+    *SANDBOXED
+}
+
+/// Whether the app may offer to install the rule itself: not inside a sandbox, where the user has
+/// to run the commands on the host instead.
+pub fn can_install() -> bool {
+    NEEDS_RULE && !in_flatpak()
+}
 
 /// The shell commands that do by hand what the helper does, for systems without `pkexec`.
 pub fn manual_commands() -> String {
@@ -263,7 +285,7 @@ pub async fn run_setup_in_background() -> SetupOutcome {
 mod tests {
     use super::{
         AccessSetup, Drawer, Drawers, RULE_DESTINATION, RULE_TEXT, SetupOutcome, failure_text,
-        find_helper, interpret, manual_commands,
+        find_helper, interpret, manual_commands, sandboxed_by,
     };
     use crate::connection::Connection;
     use std::io;
@@ -422,5 +444,16 @@ mod tests {
         drawers.toggle(Drawer::Manual);
         drawers.close();
         assert_eq!(drawers, Drawers::default());
+    }
+
+    #[test]
+    fn a_sandbox_is_recognised_by_its_marker_file() {
+        let dir = std::env::temp_dir().join(format!("yunzii-flatpak-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let marker = dir.join(".flatpak-info");
+        assert!(!sandboxed_by(&marker));
+        std::fs::write(&marker, "").expect("marker");
+        assert!(sandboxed_by(&marker));
+        std::fs::remove_dir_all(&dir).expect("cleanup");
     }
 }

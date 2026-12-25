@@ -185,21 +185,14 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
                 .style(button::secondary)
                 .on_press(message.clone())
         };
-        let drawer_button = |label: &'a str, drawer: Drawer| {
-            let style = if self.drawers.open() == Some(drawer) {
-                button::primary
-            } else {
-                button::secondary
-            };
-            button(label)
-                .style(style)
-                .on_press((self.on_drawer)(drawer))
-        };
+        let drawer_button = |label: &'a str, drawer: Drawer| self.drawer_button(label, drawer);
         let ask = || {
             let mut buttons = row![].spacing(12);
-            if access::CAN_SET_UP {
+            if access::can_install() {
+                buttons = buttons.push(primary("Set up access", &self.on_setup));
+            }
+            if access::NEEDS_RULE {
                 buttons = buttons
-                    .push(primary("Set up access", &self.on_setup))
                     .push(drawer_button("Details", Drawer::Details))
                     .push(drawer_button("Manual commands", Drawer::Manual));
             }
@@ -243,7 +236,7 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
                     "The rule could not be installed.".to_owned(),
                     reason.clone(),
                 ],
-                if access::CAN_SET_UP {
+                if access::can_install() {
                     row![
                         primary("Try again", &self.on_setup),
                         drawer_button("Manual commands", Drawer::Manual)
@@ -276,10 +269,22 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
             .into()
     }
 
+    /// A banner button that opens or closes `drawer`; it looks pressed while the drawer is open.
+    fn drawer_button(&self, label: &'a str, drawer: Drawer) -> button::Button<'a, Message> {
+        let style = if self.drawers.open() == Some(drawer) {
+            button::primary
+        } else {
+            button::secondary
+        };
+        button(label)
+            .style(style)
+            .on_press((self.on_drawer)(drawer))
+    }
+
     /// The unfolded "Details" or "Manual commands" part of the access banner, if one is open.
     /// Without `pkexec` the manual commands are the only way, so they are always open then.
     fn open_drawer(&self, needs_access: bool) -> Option<Element<'a, Message>> {
-        if !needs_access || !access::CAN_SET_UP {
+        if !needs_access || !access::NEEDS_RULE {
             return None;
         }
         let open = match self.access {
@@ -312,7 +317,11 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
                 };
                 Some(
                     column![
-                        text("Run this in a terminal (it asks for your password), then press Rescan:"),
+                        text(if access::in_flatpak() {
+                            "This app runs in a Flatpak sandbox and cannot install the rule itself. Run this in a terminal on your computer (not inside the sandbox; it asks for your password), then press Rescan:"
+                        } else {
+                            "Run this in a terminal (it asks for your password), then press Rescan:"
+                        }),
                         code_block(access::manual_commands().trim_end().to_owned()),
                         row![
                             button(copy_label)
