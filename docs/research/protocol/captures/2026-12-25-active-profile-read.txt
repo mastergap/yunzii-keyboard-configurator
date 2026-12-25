@@ -1,0 +1,24 @@
+# Capture: the reply to 0x85 reports the active profile
+# Date: 2026-12-25. Firmware ID1882_V103. USB 3151:4015, interface 2 (usage 0xFFFF/0x0002).
+# Method: our own code (not the vendor app), with the maintainer's explicit consent, on their keyboard.
+#         Read requests are `CC 00 00 00 00 00 00 <checksum>`; the only write was the 0x05 profile switch
+#         (frames as in 2026-12-24-profile-lighting-key-writes.txt), undone straight afterwards.
+# Format: command -> reply bytes, trailing zeros trimmed. Each block is one 0x85 ... 0x86 session.
+#
+# Profile 1 active (before):
+85 -> 85 00 00 00 00 00 00 7a
+87 -> 87 0b 04 04 17 b0 56 03
+88 -> 88 04 02 04 00 ff ff ff
+91 -> 91 00 01 00 00 00 00 6e
+92 -> 92 78 00 78 00 90 06 90 06
+97 -> 97 01 00 00 00 00 00 68
+86 -> 86 00 00 00 00 00 00 79
+# After `05 01 ...` (Profile 2), 500 ms later:
+85 -> 85 01 00 00 00 00 00 7a      <- byte 1 is now 01
+87 -> 87 0b 04 04 17 b0 56 03      (same as before)
+88 -> 88 04 02 04 00 ff ff ff      (same)
+91 -> 91 00 01 00 00 00 00 6e      (same)
+92 -> 92 78 00 78 00 90 06 90 06   (same)
+97 -> 97 01 00 00 00 00 00 68      (same)
+86 -> 86 00 00 00 00 00 00 79      (same)
+# After `05 00 ...` (Profile 1 again), 500 ms later: identical to the first block (85 byte 1 = 00).
