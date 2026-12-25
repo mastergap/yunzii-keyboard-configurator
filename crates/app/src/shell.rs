@@ -10,11 +10,12 @@ use yunzii_device::{BASE_LAYERS, WriteLayer};
 
 use crate::access::{self, AccessSetup, Drawer, Drawers};
 use crate::apply_banner;
-use crate::assignments::KeymapState;
+use crate::assignments::{Keymap, KeymapState};
 use crate::catalogue::Tab;
 use crate::connection::Connection;
-use crate::inspector::{Inspector, Picker};
-use crate::keyboard::{self, KeyId, KeyMarks, Keyboard};
+use crate::inspector::{self, Inspector, Picker};
+use crate::keyboard::{self, KeyId, KeyKind, KeyMarks, Keyboard};
+use crate::overview;
 use crate::pending::Pending;
 use crate::switching::{self, Switch};
 use crate::theme::Appearance;
@@ -477,7 +478,33 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
                 }
             }
         }
+        self.add_overview(&mut marks);
         marks
+    }
+
+    /// The kind and caption of every key of the Fn layer, from the keymap and the unsaved edits
+    /// (ADR-0011).
+    fn add_overview(&self, marks: &mut KeyMarks) {
+        if let (Some(WriteLayer::Fn), KeymapState::Loaded(keymap)) =
+            (self.section.layer(), self.keymap)
+        {
+            fn_overview(keymap, self.pending, marks);
+        }
+    }
+
+    /// What the overview's styles mean, shown above the keyboard on the Fn layer.
+    fn legend(&self) -> Element<'a, Message> {
+        if self.section.layer() != Some(WriteLayer::Fn) {
+            return Space::new().into();
+        }
+        row![
+            text("Solid bar: yours, you can change it"),
+            text("Dashed outline: built-in"),
+            text("Faded: not assigned"),
+            text("● Unsaved change"),
+        ]
+        .spacing(18)
+        .into()
     }
 
     fn inspector(&self) -> Element<'a, Message> {
@@ -526,13 +553,17 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
         }
         row![
             container(
-                canvas(Keyboard {
-                    selected: self.selected_key,
-                    marks: self.marks(),
-                    on_select: self.on_key_select,
-                })
-                .width(Fill)
-                .height(Fill)
+                column![
+                    self.legend(),
+                    canvas(Keyboard {
+                        selected: self.selected_key,
+                        marks: self.marks(),
+                        on_select: self.on_key_select,
+                    })
+                    .width(Fill)
+                    .height(Fill)
+                ]
+                .spacing(12)
             )
             .padding(24)
             .width(Fill)
@@ -543,6 +574,22 @@ impl<'a, Message: Clone + 'a> View<'a, Message> {
                 .width(INSPECTOR_WIDTH),
         ]
         .into()
+    }
+}
+
+/// Marks every key of the Fn layer with its kind and caption (ADR-0011). An unsaved edit shows
+/// the function it will have. The Fn key itself and the knob are not classified.
+fn fn_overview(keymap: &Keymap, pending: &Pending, marks: &mut KeyMarks) {
+    for key in keyboard::layout() {
+        if key.id == "Fn" || key.kind == KeyKind::Knob {
+            continue;
+        }
+        let Some(read) = keymap.fn_action(key) else {
+            continue;
+        };
+        let target = inspector::target(key, WriteLayer::Fn, keymap.profile());
+        let action = pending.key_edit(target).map_or(read, |edit| edit.action);
+        marks.set_overview(key.id, overview::overview(key, WriteLayer::Fn, action));
     }
 }
 
@@ -620,7 +667,13 @@ fn chip<'a, Message: 'a>(label: String) -> Element<'a, Message> {
 
 #[cfg(test)]
 mod tests {
-    use super::Section;
+    use yunzii_device::{KeyAction, KeyTarget, WriteLayer};
+
+    use super::{Section, fn_overview};
+    use crate::keyboard::KeyMarks;
+    use crate::overview::Kind;
+    use crate::pending::Pending;
+    use crate::testdata::captured_keymap;
 
     #[test]
     fn sidebar_lists_the_six_sections_in_the_mockup_order() {
@@ -650,5 +703,33 @@ mod tests {
     #[test]
     fn the_app_opens_on_keys() {
         assert_eq!(Section::default(), Section::Keys);
+    }
+
+    #[test]
+    fn the_fn_overview_marks_every_key_but_fn_and_the_knob_and_follows_unsaved_edits() {
+        let keymap = captured_keymap();
+        let mut marks = KeyMarks::default();
+        fn_overview(&keymap, &Pending::default(), &mut marks);
+        assert_eq!(marks.overview("Fn"), None);
+        assert_eq!(marks.overview("Knob"), None);
+        let f1 = marks.overview("F1").unwrap();
+        assert_eq!((f1.kind, f1.caption), (Kind::Yours, Some("My PC")));
+        let one = marks.overview("1").unwrap();
+        assert_eq!((one.kind, one.caption), (Kind::BuiltIn, Some("BT 1")));
+        assert_eq!(marks.overview("Q").unwrap().kind, Kind::Unassigned);
+
+        let mut pending = Pending::default();
+        let q = crate::keyboard::key("Q").unwrap();
+        let target = KeyTarget {
+            layer: WriteLayer::Fn,
+            profile: keymap.profile(),
+            column: usize::from(q.column),
+            row: usize::from(q.row),
+        };
+        pending.set_key(target, KeyAction::Keyboard(0x46), KeyAction::Unassigned);
+        let mut marks = KeyMarks::default();
+        fn_overview(&keymap, &pending, &mut marks);
+        let shown = marks.overview("Q").unwrap();
+        assert_eq!((shown.kind, shown.caption), (Kind::Yours, Some("PrtSc")));
     }
 }

@@ -9,6 +9,7 @@ mod catalogue;
 mod connection;
 mod inspector;
 mod keyboard;
+mod overview;
 mod pending;
 mod shell;
 mod switching;
