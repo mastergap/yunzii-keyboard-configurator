@@ -41,6 +41,71 @@ pub enum TableId {
     Fn,
 }
 
+/// A function the keyboard itself performs, named as the vendor app names it. Decoded from the
+/// vendor app's tooltips (see `docs/research/protocol/keymap-tables.md`); only reading is
+/// supported, and [`FirmwareFunction::Reset`] must never be sent (ADR-0004).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FirmwareFunction {
+    /// The Fn key itself.
+    Fn,
+    /// "Reset" (Fn + Esc in the vendor app's default Fn layer). A reset function.
+    Reset,
+    /// "Win lock".
+    WinLock,
+    /// "Switch to Windows".
+    SwitchToWindows,
+    /// "Switch to macOS".
+    SwitchToMacos,
+    /// "Check battery".
+    CheckBattery,
+    /// "`KEYCODE_Powersave`" (power save).
+    PowerSave,
+    /// "LEDMODELOOP": next lighting effect.
+    LightingModeLoop,
+    /// "LEDBRIINC".
+    BrightnessUp,
+    /// "LEDBRIDEC".
+    BrightnessDown,
+    /// "Speed -".
+    SpeedDown,
+    /// "Speed +".
+    SpeedUp,
+    /// "Effect mode".
+    EffectMode,
+    /// "Color".
+    Color,
+    /// "Bluetooth 1" to "Bluetooth 3" (slot `1..=3`).
+    Bluetooth(u8),
+    /// "2.4G".
+    Wireless24G,
+}
+
+impl FirmwareFunction {
+    /// Decodes the three bytes after the kind byte; `None` for anything not seen and named.
+    #[must_use]
+    pub const fn decode(kind: u8, data: [u8; 3]) -> Option<Self> {
+        Some(match (kind, data) {
+            (0x0A, [0x01, 0, 0]) => Self::Fn,
+            (0x0A, [0x02, 0, 0]) => Self::Reset,
+            (0x0A, [0x03, 0, 0]) => Self::WinLock,
+            (0x0A, [0x05, 0, 0]) => Self::SwitchToWindows,
+            (0x0A, [0x05, 1, 0]) => Self::SwitchToMacos,
+            (0x0A, [0x08, 0, 0]) => Self::CheckBattery,
+            (0x0A, [0x0C, 0, 0]) => Self::PowerSave,
+            (0x0D, [0x01, 0, 0]) => Self::LightingModeLoop,
+            (0x0D, [0x02, 1, 0]) => Self::BrightnessUp,
+            (0x0D, [0x02, 2, 0]) => Self::BrightnessDown,
+            (0x0D, [0x03, 1, 0]) => Self::SpeedDown,
+            (0x0D, [0x03, 2, 0]) => Self::SpeedUp,
+            (0x0D, [0x05, 0, 0]) => Self::EffectMode,
+            (0x0D, [0x05, 1, 0]) => Self::Color,
+            (0x0E, [0, slot @ 0..=2, 0]) => Self::Bluetooth(slot + 1),
+            (0x0E, [0, 5, 0]) => Self::Wireless24G,
+            _ => return None,
+        })
+    }
+}
+
 /// What one matrix position does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyAction {
@@ -50,12 +115,14 @@ pub enum KeyAction {
     Keyboard(u8),
     /// A USB HID consumer-page usage (for example `0xE9` volume up).
     Consumer(u16),
-    /// A firmware function. `kind` is `0x0A`, `0x0D` or `0x0E`; the meaning of `data` is not
-    /// decoded yet (the Fn key itself is `kind 0x0A`, `data [1, 0, 0]`).
+    /// A firmware function the vendor app names (see [`FirmwareFunction`]).
+    Function(FirmwareFunction),
+    /// A firmware function entry (`kind` `0x0A`, `0x0D` or `0x0E`) whose meaning is not known, for
+    /// example the knob press (`0A 18`).
     Special {
         /// Function family: `0x0A`, `0x0D` or `0x0E`.
         kind: u8,
-        /// The three bytes after the kind, not decoded yet.
+        /// The three bytes after the kind, not decoded.
         data: [u8; 3],
     },
     /// An entry shape not seen in any capture, kept verbatim.
@@ -70,10 +137,15 @@ impl KeyAction {
             [0, 0, 0, 0] => Self::Unassigned,
             [KIND_KEYBOARD, 0, usage, 0] => Self::Keyboard(usage),
             [KIND_CONSUMER, 0, low, high] => Self::Consumer(u16::from_le_bytes([low, high])),
-            [kind, a, b, c] if SPECIAL_KINDS.contains(&kind) => Self::Special {
-                kind,
-                data: [a, b, c],
-            },
+            [kind, a, b, c] if SPECIAL_KINDS.contains(&kind) => {
+                match FirmwareFunction::decode(kind, [a, b, c]) {
+                    Some(function) => Self::Function(function),
+                    None => Self::Special {
+                        kind,
+                        data: [a, b, c],
+                    },
+                }
+            }
             other => Self::Unknown(other),
         }
     }
@@ -197,7 +269,8 @@ pub fn read_table<T: Transport + ?Sized>(
 #[cfg(test)]
 mod tests {
     use super::{
-        BASE_LAYERS, COLUMNS, KeyAction, KeyTable, KeymapError, PAGES, ROWS, TableId, read_table,
+        BASE_LAYERS, COLUMNS, FirmwareFunction, KeyAction, KeyTable, KeymapError, PAGES, ROWS,
+        TableId, read_table,
     };
     use crate::protocol::build_request;
     use crate::report::Report;
@@ -247,18 +320,67 @@ mod tests {
         );
         assert_eq!(
             KeyAction::decode([0x0A, 1, 0, 0]),
-            KeyAction::Special {
-                kind: 0x0A,
-                data: [1, 0, 0]
-            }
+            KeyAction::Function(FirmwareFunction::Fn)
         );
         assert_eq!(
-            KeyAction::decode([0x0D, 2, 1, 0]),
+            KeyAction::decode([0x0A, 0x18, 0, 0]),
             KeyAction::Special {
-                kind: 0x0D,
-                data: [2, 1, 0]
+                kind: 0x0A,
+                data: [0x18, 0, 0]
             }
         );
+    }
+
+    #[test]
+    fn decodes_every_firmware_function_the_vendor_app_names() {
+        use FirmwareFunction as F;
+        for (raw, function) in [
+            ([0x0A, 1, 0, 0], F::Fn),
+            ([0x0A, 2, 0, 0], F::Reset),
+            ([0x0A, 3, 0, 0], F::WinLock),
+            ([0x0A, 5, 0, 0], F::SwitchToWindows),
+            ([0x0A, 5, 1, 0], F::SwitchToMacos),
+            ([0x0A, 8, 0, 0], F::CheckBattery),
+            ([0x0A, 0x0C, 0, 0], F::PowerSave),
+            ([0x0D, 1, 0, 0], F::LightingModeLoop),
+            ([0x0D, 2, 1, 0], F::BrightnessUp),
+            ([0x0D, 2, 2, 0], F::BrightnessDown),
+            ([0x0D, 3, 1, 0], F::SpeedDown),
+            ([0x0D, 3, 2, 0], F::SpeedUp),
+            ([0x0D, 5, 0, 0], F::EffectMode),
+            ([0x0D, 5, 1, 0], F::Color),
+            ([0x0E, 0, 0, 0], F::Bluetooth(1)),
+            ([0x0E, 0, 1, 0], F::Bluetooth(2)),
+            ([0x0E, 0, 2, 0], F::Bluetooth(3)),
+            ([0x0E, 0, 5, 0], F::Wireless24G),
+        ] {
+            assert_eq!(
+                KeyAction::decode(raw),
+                KeyAction::Function(function),
+                "{raw:02x?}"
+            );
+        }
+    }
+
+    #[test]
+    fn firmware_entries_with_unseen_values_stay_special() {
+        for raw in [
+            [0x0A, 4, 0, 0],
+            [0x0A, 5, 2, 0],
+            [0x0A, 1, 0, 1],
+            [0x0D, 2, 3, 0],
+            [0x0E, 0, 3, 0],
+            [0x0E, 1, 0, 0],
+        ] {
+            assert_eq!(
+                KeyAction::decode(raw),
+                KeyAction::Special {
+                    kind: raw[0],
+                    data: [raw[1], raw[2], raw[3]]
+                },
+                "{raw:02x?}"
+            );
+        }
     }
 
     #[test]
@@ -290,13 +412,14 @@ mod tests {
         assert_eq!(at(13, 5), KeyAction::Keyboard(0x51), "arrow down");
         assert_eq!(at(4, 5), KeyAction::Consumer(0xE9), "volume up");
         assert_eq!(at(5, 5), KeyAction::Consumer(0xEA), "volume down");
+        assert_eq!(at(10, 5), KeyAction::Function(FirmwareFunction::Fn), "Fn");
         assert_eq!(
-            at(10, 5),
+            at(14, 0),
             KeyAction::Special {
                 kind: 0x0A,
-                data: [1, 0, 0]
+                data: [0x18, 0, 0]
             },
-            "Fn"
+            "knob press, not decoded"
         );
         assert_eq!(at(15, 0), KeyAction::Unassigned);
     }
@@ -317,6 +440,36 @@ mod tests {
                 0x00E9, 0x018A
             ]
         );
+    }
+
+    #[test]
+    fn the_fn_layer_functions_sit_on_the_keys_the_app_labels() {
+        use FirmwareFunction as F;
+        let table = read_table(&mut replies(0x90, 0), TableId::Fn).unwrap();
+        let at = |column, row| table.action(column, row).unwrap();
+        for (column, row, function, key) in [
+            (0, 0, F::Reset, "Esc"),
+            (1, 1, F::Bluetooth(1), "1"),
+            (2, 1, F::Bluetooth(2), "2"),
+            (3, 1, F::Bluetooth(3), "3"),
+            (4, 1, F::Wireless24G, "4"),
+            (9, 1, F::SwitchToWindows, "9"),
+            (10, 1, F::SwitchToMacos, "0"),
+            (1, 3, F::SwitchToWindows, "A"),
+            (2, 3, F::SwitchToMacos, "S"),
+            (2, 5, F::WinLock, "Win"),
+            (11, 5, F::CheckBattery, "right Ctrl"),
+            (13, 1, F::PowerSave, "Backspace"),
+            (14, 1, F::LightingModeLoop, "Ins"),
+            (14, 2, F::Color, "End"),
+            (14, 3, F::EffectMode, "PgUp"),
+            (13, 4, F::BrightnessUp, "up"),
+            (13, 5, F::BrightnessDown, "down"),
+            (12, 5, F::SpeedDown, "left"),
+            (14, 5, F::SpeedUp, "right"),
+        ] {
+            assert_eq!(at(column, row), KeyAction::Function(function), "{key}");
+        }
     }
 
     #[test]

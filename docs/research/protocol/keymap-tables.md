@@ -2,7 +2,7 @@
 
 Evidence: [captures/2026-12-17-read-device-configuration.txt](captures/2026-12-17-read-device-configuration.txt)
 (firmware `ID1882_V103`). Framing: [feature-report-framing.md](feature-report-framing.md).
-Implemented read-only in `crates/device/src/keymap.rs`. **Status:** layout and the common entry
+Implemented read-only in `crates/device/src/keymap.rs` (`KeyAction`, `FirmwareFunction`). **Status:** layout and the common entry
 shapes and the Fn-table firmware functions are decoded; the meaning of the three base tables is not.
 
 ## Table layout (observed)
@@ -84,8 +84,12 @@ exist only on the Fn page.
 
 `cargo test -p yunzii-device keymap -- --ignored` reads the three base tables and the Fn table
 from a connected keyboard (inside the vendor app's `0x85` and `0x86` bracket) and compares them
-with the capture. It passed on Linux (hidraw) on 2026-12-24, so the keymap on the keyboard still
-equals the capture. It is read-only. Not verified on macOS or Windows.
+with the capture. It passed on Linux (hidraw) on 2026-12-24 before the accidental factory reset.
+**On 2026-12-25 it fails for base table 0 at two positions**: the knob press now holds `0A 0E`
+(it was `0A 18`) and the position left of Z is empty (it held `0A 0E`). Table 0 now has the same
+shape as tables 1 and 2, which is what a factory reset gives; the other tables and the Fn table
+still match. The test needs a fresh capture of the reset keyboard to be green again. It is
+read-only. Not verified on macOS or Windows.
 
 ## Open questions
 

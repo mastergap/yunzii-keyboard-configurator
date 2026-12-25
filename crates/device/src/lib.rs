@@ -16,7 +16,8 @@ mod transport;
 pub use enumerate::{EnumerationError, enumerate_hid_devices};
 pub use hid_transport::HidApiTransport;
 pub use keymap::{
-    BASE_LAYERS, COLUMNS, KeyAction, KeyTable, KeymapError, ROWS, TableId, read_table,
+    BASE_LAYERS, COLUMNS, FirmwareFunction, KeyAction, KeyTable, KeymapError, ROWS, TableId,
+    read_table,
 };
 pub use model::{DeviceInfo, SelectionError, select_config_interface};
 pub use protocol::build_request;
