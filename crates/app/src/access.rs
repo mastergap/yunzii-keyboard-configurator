@@ -19,6 +19,16 @@ pub const RULE_DESTINATION: &str = "/etc/udev/rules.d/70-yunzii-b75-pro.rules";
 /// Whether this platform can set up access itself (only Linux needs a udev rule).
 pub const CAN_SET_UP: bool = cfg!(target_os = "linux");
 
+/// The shell commands that do by hand what the helper does, for systems without `pkexec`.
+pub fn manual_commands() -> String {
+    let rule = RULE_TEXT.trim_end();
+    format!(
+        "sudo tee {RULE_DESTINATION} >/dev/null <<'EOF'\n{rule}\nEOF\n\
+         sudo udevadm control --reload-rules\n\
+         sudo udevadm trigger --subsystem-match=hidraw\n"
+    )
+}
+
 const HELPER_NAME: &str = "install-udev-rule.sh";
 /// `pkexec` exit status when the user dismissed the password dialog or is not authorised.
 const PKEXEC_DISMISSED: i32 = 126;
@@ -118,6 +128,50 @@ impl AccessSetup {
     }
 }
 
+/// The extra information the banner can unfold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drawer {
+    /// Why access is needed and what the rule contains.
+    Details,
+    /// Commands to run in a terminal instead of using the app.
+    Manual,
+}
+
+/// Which drawer is open and whether the manual commands were just copied.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Drawers {
+    open: Option<Drawer>,
+    copied: bool,
+}
+
+impl Drawers {
+    /// The open drawer, if any.
+    pub const fn open(self) -> Option<Drawer> {
+        self.open
+    }
+
+    /// Whether the manual commands were copied since the drawer was last changed.
+    pub const fn copied(self) -> bool {
+        self.copied
+    }
+
+    /// Opens `drawer`, or closes it when it is already open.
+    pub fn toggle(&mut self, drawer: Drawer) {
+        self.open = (self.open != Some(drawer)).then_some(drawer);
+        self.copied = false;
+    }
+
+    /// Records that the manual commands went to the clipboard.
+    pub fn mark_copied(&mut self) {
+        self.copied = true;
+    }
+
+    /// Closes everything.
+    pub fn close(&mut self) {
+        *self = Self::default();
+    }
+}
+
 /// Turns the result of running `pkexec` into an outcome. `exit` is the exit code (`None` if the
 /// process was killed by a signal) and `stderr` its error output.
 fn interpret(result: io::Result<(Option<i32>, String)>) -> SetupOutcome {
@@ -207,7 +261,10 @@ pub async fn run_setup_in_background() -> SetupOutcome {
 
 #[cfg(test)]
 mod tests {
-    use super::{AccessSetup, RULE_TEXT, SetupOutcome, failure_text, find_helper, interpret};
+    use super::{
+        AccessSetup, Drawer, Drawers, RULE_DESTINATION, RULE_TEXT, SetupOutcome, failure_text,
+        find_helper, interpret, manual_commands,
+    };
     use crate::connection::Connection;
     use std::io;
 
@@ -328,5 +385,42 @@ mod tests {
         let mut waiting = AccessSetup::Waiting;
         waiting.connection_changed(&Connection::Detected);
         assert_eq!(waiting, AccessSetup::Waiting);
+    }
+
+    #[test]
+    fn manual_commands_write_the_shown_rule_and_reload_udev() {
+        let commands = manual_commands();
+        let lines: Vec<&str> = commands.lines().collect();
+        assert_eq!(
+            lines[0],
+            format!("sudo tee {RULE_DESTINATION} >/dev/null <<'EOF'")
+        );
+        let end = lines.iter().position(|l| *l == "EOF").expect("terminator");
+        assert_eq!(lines[1..end].join("\n"), RULE_TEXT.trim_end());
+        assert_eq!(
+            lines[end + 1..],
+            [
+                "sudo udevadm control --reload-rules",
+                "sudo udevadm trigger --subsystem-match=hidraw"
+            ]
+        );
+        assert!(commands.ends_with('\n'));
+    }
+
+    #[test]
+    fn drawers_toggle_switch_and_forget_the_copy_mark() {
+        let mut drawers = Drawers::default();
+        assert_eq!(drawers.open(), None);
+        drawers.toggle(Drawer::Manual);
+        drawers.mark_copied();
+        assert!(drawers.copied());
+        drawers.toggle(Drawer::Details);
+        assert_eq!(drawers.open(), Some(Drawer::Details));
+        assert!(!drawers.copied());
+        drawers.toggle(Drawer::Details);
+        assert_eq!(drawers.open(), None);
+        drawers.toggle(Drawer::Manual);
+        drawers.close();
+        assert_eq!(drawers, Drawers::default());
     }
 }
