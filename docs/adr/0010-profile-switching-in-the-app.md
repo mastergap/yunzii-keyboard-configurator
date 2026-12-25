@@ -1,7 +1,7 @@
 # 0010. Profile switching in the app
 
-- **Status:** Proposed
-- **Implementation:** Not started
+- **Status:** Accepted
+- **Implementation:** In progress
 - **Date:** 2026-12-25
 - **Supersedes / Superseded by:** —
 - **UX reference:** [UX 0005](../ux/0005-profile-switching/README.md) (Decided: Option A, a profile switch in the top bar)
@@ -81,12 +81,13 @@ Option A.
 
 ## Implementation plan
 
-- [ ] Read the active profile on connect and Rescan; read that profile's base table; Keys and edits follow it
+- [x] Read the active profile on connect and Rescan; read that profile's base table; Keys and edits follow it (`read_keymap` reads `0x85` first; edits target that profile; the top bar shows it; marks show only the shown profile's edits)
 - [ ] Per-profile pending edits and the banner wording (switching neither applies nor discards)
 - [ ] The top-bar switch, the background switch job and its states (switching, verified, did not switch, error)
-- [ ] The Fn layer section for a profile other than Profile 1 (read-only notice)
+- [x] The Fn layer section for a profile other than Profile 1 (read-only notice) (staging is refused and the inspector says "The Fn layer can only be changed on Profile 1 for now." for a selected key)
 - [ ] An opt-in hardware test of `switch_profile` over the three profiles, restoring the original profile (needs the maintainer's consent each run)
 
 ## Changelog
 
 - 2026-12-25 — Proposed, after UX 0005 was decided (Option A)
+- 2026-12-25 — Accepted by the maintainer. Step 1: the app reads the active profile with the keymap, Keys and edits follow it, the Fn layer is read-only unless Profile 1 is active. Not yet run against the real keyboard

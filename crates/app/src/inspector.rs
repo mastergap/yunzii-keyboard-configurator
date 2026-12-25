@@ -17,11 +17,11 @@ pub struct Picker {
     pub search: String,
 }
 
-/// The table entry a key stands for, on the profile the app reads (Profile 1, ADR-0009).
-pub const fn target(key: &Key, layer: WriteLayer) -> KeyTarget {
+/// The table entry a key stands for, on `profile` (the one the keyboard is using, ADR-0010).
+pub const fn target(key: &Key, layer: WriteLayer, profile: u8) -> KeyTarget {
     KeyTarget {
         layer,
-        profile: 0,
+        profile,
         column: key.column as usize,
         row: key.row as usize,
     }
@@ -53,6 +53,9 @@ pub fn key_state(key: Option<&Key>, layer: WriteLayer, keymap: &KeymapState) -> 
         KeymapState::Failed(reason) => {
             KeyState::Unavailable(format!("Could not read the keymap: {reason}"))
         }
+        KeymapState::Loaded(keymap) if !keymap.can_edit(layer) => KeyState::Unavailable(
+            "The Fn layer can only be changed on Profile 1 for now.".to_owned(),
+        ),
         KeymapState::Loaded(keymap) => match keymap.action(layer, key) {
             None => KeyState::Unavailable("This position is outside the keymap.".to_owned()),
             Some(read) if is_locked(key, layer, read) => KeyState::Locked(read),
@@ -100,7 +103,8 @@ impl<'a, Message: Clone + 'a> Inspector<'a, Message> {
         key: &Key,
         read: KeyAction,
     ) -> Element<'a, Message> {
-        let edit = self.pending.key_edit(target(key, self.layer));
+        let profile = self.keymap.profile().unwrap_or_default();
+        let edit = self.pending.key_edit(target(key, self.layer, profile));
         let current = edit.map_or(read, |edit| edit.action);
         let mut card = column![text(format!("Does: {}", describe(current))).size(15)].spacing(2);
         if edit.is_some() {
@@ -237,9 +241,9 @@ mod tests {
     }
 
     #[test]
-    fn a_key_targets_its_matrix_position_on_profile_one() {
-        let t = target(key("Q").unwrap(), WriteLayer::Fn);
-        assert_eq!((t.column, t.row, t.profile), (1, 2, 0));
+    fn a_key_targets_its_matrix_position_on_the_given_profile() {
+        let t = target(key("Q").unwrap(), WriteLayer::Fn, 2);
+        assert_eq!((t.column, t.row, t.profile), (1, 2, 2));
         assert_eq!(t.layer, WriteLayer::Fn);
     }
 }
