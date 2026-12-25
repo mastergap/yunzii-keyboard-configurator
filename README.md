@@ -20,8 +20,14 @@ Planned scope: [feature inventory](docs/research/web-configurator-features.md).
 
 ## Planned stack
 
-Rust with a native GUI (iced) and USB HID via `hidapi`. Still a proposal: see
+Rust with a native GUI (iced) and USB HID via `hidapi`: see
 [ADR-0002](docs/adr/0002-application-stack.md).
+
+## Linux: keyboard access
+
+Linux needs a one-time udev rule before the app can open the keyboard. The app offers to install
+it (**Set up access** in the banner) and shows the manual commands as a fallback. Details, undo
+steps and the Flatpak case: [docs/linux-udev.md](docs/linux-udev.md).
 
 ## How this project is developed
 
