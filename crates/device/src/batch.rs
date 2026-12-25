@@ -371,4 +371,63 @@ mod tests {
         assert_eq!(results[1], ChangeResult::NotAttempted);
         assert_eq!(writes(&transport), 0);
     }
+
+    /// Hardware test: writes to the connected keyboard. Opt-in: `#[ignore]` and
+    /// `YUNZII_ALLOW_KEY_WRITE=1`. It uses the base-layer position (1, 4), which has no physical
+    /// key on the B75 Pro, assigns A there, restores it, and checks the table is identical.
+    #[test]
+    #[ignore = "writes to a connected keyboard"]
+    fn changes_and_restores_an_unused_base_layer_position_on_the_keyboard() {
+        use crate::{
+            HidApiTransport, Transport, build_request, enumerate_hid_devices, read_table,
+            select_config_interface,
+        };
+
+        if std::env::var_os("YUNZII_ALLOW_KEY_WRITE").is_none_or(|v| v != "1") {
+            eprintln!("YUNZII_ALLOW_KEY_WRITE=1 is not set: nothing was written");
+            return;
+        }
+        let devices = enumerate_hid_devices().unwrap();
+        let mut transport =
+            HidApiTransport::open(select_config_interface(&devices).unwrap()).unwrap();
+        let bracket = |transport: &mut HidApiTransport, command| {
+            transport
+                .send_feature_report(&build_request(command, 0, 0))
+                .unwrap();
+            transport.get_feature_report().unwrap();
+        };
+        let position = KeyTarget {
+            layer: WriteLayer::Base,
+            profile: 0,
+            column: 1,
+            row: 4,
+        };
+        bracket(&mut transport, 0x85);
+        let original = read_table(&mut transport, TableId::Base(0)).unwrap();
+        if original.action(position.column, position.row) != Some(KeyAction::Unassigned) {
+            bracket(&mut transport, 0x86);
+            eprintln!("(1, 4) is not empty: nothing was written");
+            return;
+        }
+        let snapshot = Snapshot::new(1, vec![(TableId::Base(0), original.clone())]).unwrap();
+        let assign = [KeyChange {
+            target: position,
+            action: KeyAction::Keyboard(0x04),
+        }];
+        let undo = [KeyChange {
+            target: position,
+            action: KeyAction::Unassigned,
+        }];
+        let applied = super::apply_changes(&mut transport, &assign, &snapshot);
+        let restored = super::restore_changes(&mut transport, &undo, 2);
+        bracket(&mut transport, 0x86);
+        assert_eq!(applied, [ChangeResult::Verified]);
+        assert_eq!(restored, [ChangeResult::Verified]);
+        bracket(&mut transport, 0x85);
+        assert_eq!(
+            read_table(&mut transport, TableId::Base(0)).unwrap(),
+            original
+        );
+        bracket(&mut transport, 0x86);
+    }
 }
