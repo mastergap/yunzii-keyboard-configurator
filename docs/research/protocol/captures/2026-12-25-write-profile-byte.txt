@@ -16,3 +16,14 @@
 # Reading: while Profile 1 was active, a write addressed to profile byte 01 changed table 0. The profile byte
 # of 0x13 did not select the table. Whether the write always goes to the active profile, or the
 # byte means something else, is not known: it needs a run with Profile 2 active (not done).
+#
+# Second run, same day, same consent: Profile 2 active (switched with 05 01, verified by 85 01).
+# Sent: 13 00 0A 00 00 00 00 CC  +  00 00 04 00   (profile byte 00, position (1, 4))
+# Read back (tables 0, 1, 2 at (1, 4)):  00 00 00 00 | 00 00 04 00 | 00 00 00 00
+#   -> the write landed in table 1, the ACTIVE profile's table, although the byte said 00.
+# Undone with the same frame and 00 00 00 00 (profile byte 00): table 1 back to 00 00 00 00.
+# Then 05 00 (Profile 1), verified; all three tables read 00 00 00 00 at (1, 4).
+#
+# Conclusion from both runs: a 0x13 write always goes to the table of the ACTIVE profile; the profile
+# byte does not choose it. (The same is probably true of 0x15 for the Fn table, which is shared.)
+# To change another profile's key, switch to that profile first, write, and switch back.
