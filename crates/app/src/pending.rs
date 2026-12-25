@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use yunzii_device::{KeyAction, KeyTarget};
+use yunzii_device::{KeyAction, KeyTarget, LightingState};
 
 use crate::shell::Section;
 
@@ -21,12 +21,42 @@ pub struct KeyEdit {
     pub was: KeyAction,
 }
 
+/// The lighting changed in the app and not yet on the keyboard (ADR-0012). It is one state:
+/// every field the user did not touch is exactly what was read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LightingEdit {
+    /// The whole state to write.
+    pub wanted: LightingState,
+    /// What the keyboard had when it was read. Kept from the first edit.
+    pub was: LightingState,
+}
+
+impl LightingEdit {
+    /// How many of the user's controls differ from the keyboard: effect, speed, brightness,
+    /// direction and colour.
+    pub fn changes(&self) -> u32 {
+        let (a, b) = (&self.wanted, &self.was);
+        [
+            a.effect() != b.effect(),
+            a.speed() != b.speed(),
+            a.brightness() != b.brightness(),
+            a.direction() != b.direction(),
+            a.colour() != b.colour(),
+        ]
+        .into_iter()
+        .map(u32::from)
+        .sum::<u32>()
+        .max(1)
+    }
+}
+
 /// What the app holds that is not on the keyboard yet: key edits, and per-section counters for
 /// the sections that have no edit model of their own yet.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Pending {
     counts: HashMap<Section, u32>,
     keys: Vec<KeyEdit>,
+    lighting: Option<LightingEdit>,
 }
 
 impl Pending {
@@ -39,11 +69,15 @@ impl Pending {
     /// Unsaved edits in one section.
     pub fn count(&self, section: Section) -> u32 {
         let counted = self.counts.get(&section).copied().unwrap_or(0);
-        if section == Section::Keys {
-            let keys = u32::try_from(self.keys.len()).unwrap_or(u32::MAX);
-            counted.saturating_add(keys)
-        } else {
-            counted
+        match section {
+            Section::Keys => {
+                let keys = u32::try_from(self.keys.len()).unwrap_or(u32::MAX);
+                counted.saturating_add(keys)
+            }
+            Section::Lighting => {
+                counted.saturating_add(self.lighting.as_ref().map_or(0, LightingEdit::changes))
+            }
+            _ => counted,
         }
     }
 
@@ -104,6 +138,30 @@ impl Pending {
             .count()
     }
 
+    /// Wants the lighting to be `wanted`, given that the keyboard currently has `current`. The
+    /// first "was" is kept, and a state equal to what the keyboard has drops the edit.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the Lighting view that stages edits is ADR-0012, last implementation item"
+        )
+    )]
+    pub fn set_lighting(&mut self, wanted: LightingState, current: LightingState) {
+        let was = self.lighting.map_or(current, |edit| edit.was);
+        self.lighting = (wanted != was).then_some(LightingEdit { wanted, was });
+    }
+
+    /// The lighting edit, if there is one.
+    pub const fn lighting_edit(&self) -> Option<LightingEdit> {
+        self.lighting
+    }
+
+    /// Forgets the lighting edit (it is on the keyboard now, or was restored).
+    pub const fn settle_lighting(&mut self) {
+        self.lighting = None;
+    }
+
     /// Sections with unsaved edits, in sidebar order.
     pub fn dirty_sections(&self) -> Vec<Section> {
         Section::ALL
@@ -121,6 +179,7 @@ impl Pending {
     pub fn clear_all(&mut self) {
         self.counts.clear();
         self.keys.clear();
+        self.lighting = None;
     }
 
     /// Text for the sticky banner, or `None` when nothing is unsaved.
@@ -273,5 +332,51 @@ mod tests {
         pending.clear_all();
         assert_eq!(pending.total(), 0);
         assert_eq!(pending.banner_text(), None);
+    }
+
+    fn lighting() -> yunzii_device::LightingState {
+        crate::testdata::captured_keymap().lighting()
+    }
+
+    #[test]
+    fn a_lighting_edit_counts_its_changed_controls_and_reaches_the_banner() {
+        let read = lighting();
+        let mut pending = Pending::default();
+        pending.set_lighting(read.with_brightness(2).unwrap(), read);
+        assert_eq!(pending.count(Section::Lighting), 1);
+        let both = read.with_brightness(2).unwrap().with_speed(3).unwrap();
+        pending.set_lighting(both, read);
+        assert_eq!(pending.count(Section::Lighting), 2);
+        assert_eq!(pending.total(), 2);
+        assert_eq!(
+            pending.banner_text().as_deref(),
+            Some("2 unsaved changes in Lighting")
+        );
+    }
+
+    #[test]
+    fn editing_the_lighting_again_keeps_the_first_was_and_going_back_drops_the_edit() {
+        let read = lighting();
+        let mut pending = Pending::default();
+        pending.set_lighting(read.with_brightness(2).unwrap(), read);
+        let moved = read.with_brightness(1).unwrap();
+        pending.set_lighting(moved, moved);
+        let edit = pending.lighting_edit().unwrap();
+        assert_eq!((edit.was, edit.wanted), (read, moved));
+        pending.set_lighting(read, moved);
+        assert_eq!(pending.lighting_edit(), None);
+        assert_eq!(pending.total(), 0);
+    }
+
+    #[test]
+    fn settling_or_clearing_forgets_the_lighting_edit() {
+        let read = lighting();
+        let mut pending = Pending::default();
+        pending.set_lighting(read.with_brightness(2).unwrap(), read);
+        pending.settle_lighting();
+        assert_eq!(pending.total(), 0);
+        pending.set_lighting(read.with_brightness(2).unwrap(), read);
+        pending.clear_all();
+        assert_eq!(pending.lighting_edit(), None);
     }
 }

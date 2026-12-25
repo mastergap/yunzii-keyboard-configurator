@@ -3,7 +3,7 @@
 use iced::widget::{Space, button, column, container, row, text};
 use iced::{Element, Fill, Theme};
 
-use crate::assignments::describe;
+use crate::assignments::{describe, describe_lighting_change};
 use crate::writing::{Apply, NotWritten, Report, Verdict, key_name, result_text};
 
 /// The messages the banner's buttons send.
@@ -115,10 +115,8 @@ fn done_content(report: &Report) -> Content {
             buttons: vec![Button::ConfirmRestore, Button::Cancel],
         };
     }
-    let can_restore = !report.undo().is_empty();
-    let problem = report
-        .first_problem()
-        .map(|(edit, result)| (key_name(edit), result.clone()));
+    let can_restore = !report.undo().is_empty() || report.undo_lighting().is_some();
+    let problem = report.problem();
     let skipped = report.not_attempted();
     let left = if skipped == 0 {
         String::new()
@@ -133,7 +131,7 @@ fn done_content(report: &Report) -> Content {
             Tone::Good,
             format!(
                 "{} written and checked. A restore point is kept.",
-                plural(report.edits.len(), "change", "changes")
+                plural(report.change_count(), "change", "changes")
             ),
             vec![Button::Undo, Button::Dismiss],
         ),
@@ -151,7 +149,7 @@ fn done_content(report: &Report) -> Content {
         ),
         (_, Some((name, result))) => (
             Tone::Bad,
-            format!("{name} was not written ({}).{left}", result_text(&result)),
+            format!("{name} was not written ({result}).{left}"),
             vec![Button::TryAgain, Button::Restore, Button::Details],
         ),
         (_, None) => (Tone::Good, String::new(), vec![Button::Dismiss]),
@@ -217,6 +215,18 @@ fn details<'a, Message: 'a>(report: &'a Report) -> Element<'a, Message> {
                 text(describe(edit.was)).width(120),
                 text(describe(edit.action)).width(120),
                 text(result_text(result)),
+            ]
+            .spacing(8),
+        );
+    }
+    if let Some((edit, result)) = &report.lighting {
+        let (was, now) = describe_lighting_change(edit.was, edit.wanted);
+        table = table.push(
+            row![
+                text("Lighting").width(110),
+                text(was).width(120),
+                text(now).width(120),
+                text(result.text()),
             ]
             .spacing(8),
         );

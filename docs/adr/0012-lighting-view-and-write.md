@@ -104,7 +104,7 @@ Option A.
 - [x] Snapshot with an optional lighting state (schema bump, old files still load) and the store tests
 - [x] `apply_lighting` and `restore_lighting`: stale check, send, read-back poll, per-result outcome, mock-tested
 - [x] Opt-in hardware test of the write (brightness one step, restore the original seven bytes), run with the maintainer's consent
-- [ ] The app reads the lighting state with the keymap; pending lighting edit; banner count; Apply all and Restore include it
+- [x] The app reads the lighting state with the keymap; pending lighting edit; banner count; Apply all and Restore include it. The app side is in place and tested; nothing in the window stages a lighting edit until the Lighting view (next item)
 - [ ] The Lighting section per UX 0007 A, with the disabled-with-reason rules
 
 ## Changelog
@@ -114,3 +114,4 @@ Option A.
 - 2026-12-25 — Step 2: the snapshot format gains an optional `lighting` line (version 2; version 1 files still load and are still written when there is no lighting) and `capture_with_lighting` reads the state before the tables
 - 2026-12-25 — Step 3: `apply_lighting` and `restore_lighting` in `lighting_write.rs` (stale check, send, read-back poll comparing all seven bytes). Mock-tested only; nothing in the app calls them yet and no hardware write has been run
 - 2026-12-25 — Step 4: opt-in hardware test of the lighting write (`YUNZII_ALLOW_LIGHTING_WRITE=1`). Run with the maintainer's consent: brightness 3 → 2 verified by read-back, then the original seven bytes restored and verified. The first attempt failed on the read-only session start (config interface unresponsive, as before); nothing was written, and it passed after a replug
+- 2026-12-25 — Step 5: the keymap read includes the lighting state; `Pending` holds one lighting edit (counted per changed control in the banner); Apply all writes keys, then lighting only if every key verified, with one restore point holding both; Restore puts the lighting back first, then the keys; the Details table has a Lighting row. No control stages an edit yet (the view is the last item)
