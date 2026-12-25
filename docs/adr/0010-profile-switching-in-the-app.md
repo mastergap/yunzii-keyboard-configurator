@@ -86,10 +86,11 @@ Option A.
 - [x] The top-bar switch, the background switch job and its states (switching, verified, did not switch, error). Not yet run against the real keyboard
 - [ ] Apply all writes the edits of profiles that are not in use (until then it writes only the edits of the profile in use and says the others wait for that profile)
 - [x] The Fn layer section for a profile other than Profile 1 (read-only notice) (staging is refused and the inspector says "The Fn layer can only be changed on Profile 1 for now." for a selected key)
-- [ ] An opt-in hardware test of `switch_profile` over the three profiles, restoring the original profile (needs the maintainer's consent each run)
+- [x] An opt-in hardware test of `switch_profile` over the three profiles, restoring the original profile (needs the maintainer's consent each run). Run once on 2026-12-25 with consent: Profile 1 to 2 to 3 and back, each switch verified by the read-back
 
 ## Changelog
 
 - 2026-12-25 — Proposed, after UX 0005 was decided (Option A)
 - 2026-12-25 — Accepted by the maintainer. Step 1: the app reads the active profile with the keymap, Keys and edits follow it, the Fn layer is read-only unless Profile 1 is active. Not yet run against the real keyboard
 - 2026-12-25 — Step 3: the top-bar switch with its background job and banner states. Apply all writes only the edits of the profile in use for now (new unticked item). Not yet run against the real keyboard
+- 2026-12-25 — Hardware test of `switch_profile` (opt-in, `YUNZII_ALLOW_PROFILE_SWITCH=1`) run with the maintainer's consent: Profiles 2 and 3 verified by the `0x85` read-back, original profile restored. The profile read-back for Profile 3 is `85 02`

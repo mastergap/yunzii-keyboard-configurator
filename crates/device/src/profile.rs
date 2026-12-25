@@ -243,4 +243,44 @@ mod tests {
         );
         assert_eq!(mock.sent().len(), 1);
     }
+
+    /// Hardware test: switches the connected keyboard through all three profiles and back to the
+    /// one it was on. Opt-in: `#[ignore]` and `YUNZII_ALLOW_PROFILE_SWITCH=1`. It sends only the
+    /// `0x05` profile switch and the read commands, and restores the original profile even when
+    /// a step fails.
+    #[test]
+    #[ignore = "switches the profile of a connected keyboard"]
+    fn switches_through_all_profiles_on_the_keyboard_and_returns_to_the_first() {
+        use super::switch_profile;
+        use crate::{HidApiTransport, Transport, enumerate_hid_devices, select_config_interface};
+
+        if std::env::var_os("YUNZII_ALLOW_PROFILE_SWITCH").is_none_or(|v| v != "1") {
+            eprintln!("YUNZII_ALLOW_PROFILE_SWITCH=1 is not set: nothing was sent");
+            return;
+        }
+        let devices = enumerate_hid_devices().unwrap();
+        let mut transport =
+            HidApiTransport::open(select_config_interface(&devices).unwrap()).unwrap();
+        let original = read_active_profile(&mut transport).unwrap();
+        let mut results = Vec::new();
+        for profile in (0..BASE_LAYERS).filter(|p| *p != original) {
+            let outcome = switch_profile(&mut transport, profile);
+            let read = read_active_profile(&mut transport);
+            eprintln!("switch to {profile}: {outcome:?}, reads {read:?}");
+            results.push((profile, outcome, read));
+        }
+        let back = switch_profile(&mut transport, original);
+        let after = read_active_profile(&mut transport);
+        eprintln!("back to {original}: {back:?}, reads {after:?}");
+        transport
+            .send_feature_report(&build_request(0x86, 0, 0))
+            .unwrap();
+        transport.get_feature_report().unwrap();
+        for (profile, outcome, read) in results {
+            assert_eq!(outcome, Ok(SwitchOutcome::Verified), "profile {profile}");
+            assert_eq!(read, Ok(profile));
+        }
+        assert_eq!(back, Ok(SwitchOutcome::Verified));
+        assert_eq!(after, Ok(original));
+    }
 }
