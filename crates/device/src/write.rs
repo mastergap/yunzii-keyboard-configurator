@@ -16,6 +16,7 @@ use crate::report::{FEATURE_REPORT_LEN, Report};
 
 const COMMAND_BASE: u8 = 0x13;
 const COMMAND_FN: u8 = 0x15;
+const COMMAND_PROFILE: u8 = 0x05;
 const CHECKSUM_INDEX: usize = 7;
 const ENTRY_INDEX: usize = 8;
 
@@ -93,6 +94,24 @@ pub fn build_key_write(
     Ok(frame(layer, profile, index, entry))
 }
 
+/// Builds the frame that makes `profile` (`0..`[`BASE_LAYERS`]) the keyboard's active profile
+/// (command `0x05`, captured in `2026-12-24-profile-lighting-key-writes.txt`). Builds only: how to
+/// read the active profile back is not known yet.
+///
+/// # Errors
+///
+/// [`WriteError::InvalidProfile`] for a profile the keyboard does not have.
+pub fn build_profile_switch(profile: u8) -> Result<Report, WriteError> {
+    if profile >= BASE_LAYERS {
+        return Err(WriteError::InvalidProfile(profile));
+    }
+    let mut bytes = [0u8; FEATURE_REPORT_LEN];
+    bytes[0] = COMMAND_PROFILE;
+    bytes[1] = profile;
+    bytes[CHECKSUM_INDEX] = checksum(&bytes[..CHECKSUM_INDEX]);
+    Ok(Report::from_array(bytes))
+}
+
 fn frame(layer: WriteLayer, profile: u8, index: u8, entry: [u8; 4]) -> Report {
     let mut bytes = [0u8; FEATURE_REPORT_LEN];
     bytes[0] = match layer {
@@ -108,7 +127,7 @@ fn frame(layer: WriteLayer, profile: u8, index: u8, entry: [u8; 4]) -> Report {
 
 #[cfg(test)]
 mod tests {
-    use super::{WriteError, WriteLayer, build_key_write, frame};
+    use super::{WriteError, WriteLayer, build_key_write, build_profile_switch, frame};
     use crate::keymap::{BASE_LAYERS, COLUMNS, FirmwareFunction, KeyAction, ROWS};
 
     const CAPTURE_DEC_24: &str = include_str!(
@@ -280,5 +299,27 @@ mod tests {
             let entry = action.encode().expect("writable");
             assert_eq!(KeyAction::decode(entry), action, "{action:?}");
         }
+    }
+
+    #[test]
+    fn reproduces_the_captured_profile_switches_byte_for_byte() {
+        let captured = [
+            (1, [0x05, 0x01, 0, 0, 0, 0, 0, 0xF9]),
+            (2, [0x05, 0x02, 0, 0, 0, 0, 0, 0xF8]),
+            (0, [0x05, 0x00, 0, 0, 0, 0, 0, 0xFA]),
+        ];
+        for (profile, expected) in captured {
+            let built = build_profile_switch(profile).unwrap();
+            assert_eq!(&built.as_bytes()[..8], expected.as_slice());
+            assert!(built.as_bytes()[8..].iter().all(|&b| b == 0));
+        }
+    }
+
+    #[test]
+    fn refuses_a_profile_the_keyboard_does_not_have() {
+        assert_eq!(
+            build_profile_switch(BASE_LAYERS).map(|_| ()),
+            Err(WriteError::InvalidProfile(BASE_LAYERS))
+        );
     }
 }

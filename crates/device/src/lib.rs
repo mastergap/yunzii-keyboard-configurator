@@ -32,7 +32,7 @@ pub use report::{FEATURE_REPORT_LEN, Report, ReportError};
 pub use snapshot::{CaptureError, MAX_SNAPSHOT_BYTES, Snapshot, SnapshotError, capture};
 pub use store::{KEEP, LoadError, SnapshotStore, load, snapshot_dir_from};
 pub use transport::{MockTransport, Transport, TransportError};
-pub use write::{WriteError, WriteLayer, build_key_write};
+pub use write::{WriteError, WriteLayer, build_key_write, build_profile_switch};
 
 /// Human-readable name of the supported keyboard.
 pub const SUPPORTED_DEVICE_NAME: &str = "Yunzii B75 Pro";
