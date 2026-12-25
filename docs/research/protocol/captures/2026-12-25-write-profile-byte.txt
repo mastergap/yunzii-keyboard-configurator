@@ -1,0 +1,18 @@
+# Capture: a 0x13 write with profile byte 01 changed the ACTIVE profile's table
+# Date: 2026-12-25. Firmware ID1882_V103. USB 3151:4015, interface 2 (usage 0xFFFF/0x0002).
+# Method: our own code (not the vendor app), with the maintainer's explicit consent, on their keyboard.
+#         Hardware test `a_write_to_each_profile_lands_in_its_own_table_and_is_restored` (removed again,
+#         see below). Position (1, 4) has no physical key and was Unassigned in all three base tables.
+#
+# State before: active profile = Profile 1 (85 00 ...); base tables 0, 1, 2 all hold 00 00 00 00 at (1, 4).
+# Sent: 13 01 0A 00 00 00 00 CC  +  00 00 04 00   (index 0x0A = column 1 * 6 + row 4; profile byte 01)
+# Read back, polled up to 1.5 s:
+#   table 1 (profile byte 01): (1, 4) still 00 00 00 00, no other entry changed -> "did not take"
+#   table 0 (the active profile): (1, 4) = 00 00 04 00   <- the write landed here
+#   table 2: unchanged
+# Undone with: 13 00 0A 00 ... + 00 00 00 00 (profile byte 00), verified; all three tables read
+#   00 00 00 00 at (1, 4) again.
+#
+# Reading: while Profile 1 was active, a write addressed to profile byte 01 changed table 0. The profile byte
+# of 0x13 did not select the table. Whether the write always goes to the active profile, or the
+# byte means something else, is not known: it needs a run with Profile 2 active (not done).
